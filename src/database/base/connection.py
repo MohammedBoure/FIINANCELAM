@@ -82,8 +82,9 @@ class _DatabaseBase:
             "DB_SCHEMA_CHECK_ON_STARTUP",
             default=True
         )
+        is_local = self.db_config.get('host', 'localhost') in ['127.0.0.1', 'localhost', '::1']
         schema_missing = self._schema_missing()
-        if schema_missing or self.schema_check_on_startup:
+        if schema_missing or (is_local and self.schema_check_on_startup):
             logging.info("Running database schema check / initial setup.")
             self._initialize_schema()
         else:
@@ -91,7 +92,7 @@ class _DatabaseBase:
                 "Schema startup checks skipped. Set DB_SCHEMA_CHECK_ON_STARTUP=true "
                 "in .env to run migrations."
             )
-        self._schema_initialized = schema_missing or self.schema_check_on_startup
+        self._schema_initialized = schema_missing or (is_local and self.schema_check_on_startup)
         self._initialized = True
 
     @classmethod
