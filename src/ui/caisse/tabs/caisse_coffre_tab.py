@@ -148,7 +148,7 @@ class CaisseCoffreTab(QWidget):
         
         self.sub_tabs.addTab(tab_resume, "RÉSUMÉ COFFRE")
         
-        # 3. Tab: ENTRÉES COFFRE
+        # 3. Tab: ENTRÉES SUPPLÉMENTAIRES
         tab_entrees = QWidget()
         entrees_layout = QVBoxLayout(tab_entrees)
         
@@ -169,7 +169,7 @@ class CaisseCoffreTab(QWidget):
         entrees_layout.addWidget(self.toolbar_entrees)
         entrees_layout.addWidget(self.tbl_entrees)
         
-        self.sub_tabs.addTab(tab_entrees, "ENTRÉES COFFRE")
+        self.sub_tabs.addTab(tab_entrees, "ENTRÉES SUPPLÉMENTAIRES")
         
         # 4. Tab: SORTIES COFFRE
         tab_sorties = QWidget()
