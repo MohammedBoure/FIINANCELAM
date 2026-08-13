@@ -2,7 +2,6 @@ from PySide6.QtWidgets import QMessageBox, QLineEdit, QComboBox, QDoubleSpinBox,
 from PySide6.QtCore import QDate
 from ui.base_dialog import BaseDialog
 from database import data_manager
-from database.base.stock_connector import load_stock_db_config, get_stock_db_suppliers
 
 class FournisseurDialog(BaseDialog):
     def __init__(self, parent=None, record=None):
@@ -27,17 +26,12 @@ class FournisseurDialog(BaseDialog):
         self.val_solde.setMaximum(999999999.0)
         self.txt_agrement = QLineEdit()
         
-        self.cb_stock_map = QComboBox()
-        self.cb_stock_map.addItem("Aucun (Sans liaison)", None)
-        self.load_stock_suppliers()
-        
         self.chk_inclus_etat = QCheckBox("Inclus dans Etat Fournisseurs")
         self.chk_inclus_etat.setChecked(True)
         
         form_gen.addRow("Nom du Fournisseur:", self.txt_nom)
         form_gen.addRow("Solde Initial (Dette pr.):", self.val_solde)
         form_gen.addRow("Numéro d'Agrément:", self.txt_agrement)
-        form_gen.addRow("Même fournisseur dans Stock:", self.cb_stock_map)
         form_gen.addRow("", self.chk_inclus_etat)
         left_col.addLayout(form_gen)
         
@@ -105,23 +99,6 @@ class FournisseurDialog(BaseDialog):
             self.txt_comm_reg.setText(record.get('commercial_reg_no', '') or '')
             self.txt_bank_name.setText(record.get('bank_name', '') or '')
             self.txt_iban.setText(record.get('bank_account_iban', '') or '')
-            
-            # Map stock supplier association
-            stock_id = record.get('stock_supplier_id')
-            if stock_id is not None:
-                idx = self.cb_stock_map.findData(stock_id)
-                if idx >= 0:
-                    self.cb_stock_map.setCurrentIndex(idx)
-
-    def load_stock_suppliers(self):
-        try:
-            config = load_stock_db_config()
-            suppliers = get_stock_db_suppliers(config)
-            for s in suppliers:
-                self.cb_stock_map.addItem(s['Supplier_Name'], s['Supplier_ID'])
-        except Exception as e:
-            import logging
-            logging.error(f"Error loading stock suppliers: {e}")
 
     def save_data(self):
         nom = self.txt_nom.text().strip()
@@ -145,7 +122,6 @@ class FournisseurDialog(BaseDialog):
             "commercial_reg_no": self.txt_comm_reg.text().strip() or None,
             "bank_name": self.txt_bank_name.text().strip() or None,
             "bank_account_iban": self.txt_iban.text().strip() or None,
-            "stock_supplier_id": self.cb_stock_map.currentData(),
             "inclus_etat": 1 if self.chk_inclus_etat.isChecked() else 0
         }
             

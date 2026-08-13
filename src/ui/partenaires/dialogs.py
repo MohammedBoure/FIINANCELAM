@@ -2,7 +2,6 @@ from PySide6.QtWidgets import QMessageBox, QLineEdit, QComboBox, QDoubleSpinBox,
 from PySide6.QtCore import QDate
 from ui.base_dialog import BaseDialog
 from database import data_manager
-from database.base.stock_connector import load_stock_db_config, get_stock_db_partners
 
 class PartenaireDialog(BaseDialog):
     def __init__(self, parent=None, record=None):
@@ -28,15 +27,10 @@ class PartenaireDialog(BaseDialog):
         self.val_solde.setMaximum(999999999.0)
         self.txt_agrement = QLineEdit()
         
-        self.cb_stock_map = QComboBox()
-        self.cb_stock_map.addItem("Aucun (Sans liaison)", None)
-        self.load_stock_partners()
-        
         form_gen.addRow("Nom du Partenaire:", self.txt_nom)
         form_gen.addRow("Type:", self.cb_type)
         form_gen.addRow("Solde Initial (Dette pr.):", self.val_solde)
         form_gen.addRow("Numéro d'Agrément:", self.txt_agrement)
-        form_gen.addRow("Même partenaire dans Stock:", self.cb_stock_map)
         left_col.addLayout(form_gen)
         
         # --- Section 2: Contact (Left) ---
@@ -103,23 +97,6 @@ class PartenaireDialog(BaseDialog):
             self.txt_comm_reg.setText(record.get('commercial_reg_no', '') or '')
             self.txt_bank_name.setText(record.get('bank_name', '') or '')
             self.txt_iban.setText(record.get('bank_account_iban', '') or '')
-            
-            # Map stock partner association
-            stock_id = record.get('stock_partner_id')
-            if stock_id is not None:
-                idx = self.cb_stock_map.findData(stock_id)
-                if idx >= 0:
-                    self.cb_stock_map.setCurrentIndex(idx)
-
-    def load_stock_partners(self):
-        try:
-            config = load_stock_db_config()
-            partners = get_stock_db_partners(config)
-            for p in partners:
-                self.cb_stock_map.addItem(p['Partner_Name'], p['Partner_ID'])
-        except Exception as e:
-            import logging
-            logging.error(f"Error loading stock partners: {e}")
 
     def save_data(self):
         nom = self.txt_nom.text().strip()
@@ -143,8 +120,7 @@ class PartenaireDialog(BaseDialog):
             "tax_id_number": self.txt_tax_id.text().strip() or None,
             "commercial_reg_no": self.txt_comm_reg.text().strip() or None,
             "bank_name": self.txt_bank_name.text().strip() or None,
-            "bank_account_iban": self.txt_iban.text().strip() or None,
-            "stock_partner_id": self.cb_stock_map.currentData()
+            "bank_account_iban": self.txt_iban.text().strip() or None
         }
             
         if self.record:

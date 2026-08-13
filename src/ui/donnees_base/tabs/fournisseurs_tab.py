@@ -15,9 +15,9 @@ class DonneesBaseFournisseursTab(QWidget):
         layout.setContentsMargins(10, 10, 10, 10)
         
         self.tbl_fournisseurs = QTableWidget()
-        self.tbl_fournisseurs.setColumnCount(5)
+        self.tbl_fournisseurs.setColumnCount(4)
         self.tbl_fournisseurs.setHorizontalHeaderLabels([
-            "ID", "Fournisseur", "Solde Initial", "Dans Etat Fournisseurs", "Lié à Stock"
+            "ID", "Fournisseur", "Solde Initial", "Dans Etat Fournisseurs"
         ])
         self.tbl_fournisseurs.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.tbl_fournisseurs.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -56,11 +56,6 @@ class DonneesBaseFournisseursTab(QWidget):
             else:
                 item_inclus.setForeground(QColor("#c62828"))
             self.tbl_fournisseurs.setItem(i, 3, item_inclus)
-            
-            linked = "Oui" if row.get('stock_supplier_id') else "Non"
-            item_linked = QTableWidgetItem(linked)
-            item_linked.setTextAlignment(Qt.AlignCenter)
-            self.tbl_fournisseurs.setItem(i, 4, item_linked)
 
     def on_cell_double_clicked(self, row, col):
         # Quick toggle if double clicking on 'Dans Etat Fournisseurs' column

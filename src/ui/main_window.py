@@ -6,19 +6,7 @@ from PySide6.QtWidgets import (
     QPushButton, QStackedWidget, QLabel, QFrame, QMessageBox, QTabWidget
 )
 from PySide6.QtCore import Qt, QFile, QTextStream, QSize, QThread, Signal, QTimer
-from database.base.stock_connector import sync_stock_data_logic
 from database import data_manager
-
-class StockSyncWorker(QThread):
-    sync_finished = Signal(dict)
-
-    def run(self):
-        try:
-            results = sync_stock_data_logic()
-            self.sync_finished.emit(results)
-        except Exception as e:
-            logging.error(f"Background sync exception: {e}")
-            self.sync_finished.emit({"success": False, "error": str(e)})
 from PySide6.QtGui import QIcon, QPixmap, QPainter
 from ui.dashboard.dashboard_view import DashboardView
 from ui.hr.hr_view import HRView
@@ -60,14 +48,7 @@ class MainWindow(QMainWindow):
         self.setup_sidebar()
         self.setup_content_area()
         
-        # Background Stock Sync setup
-        self.sync_worker = None
-        self.sync_timer = QTimer(self)
-        self.sync_timer.timeout.connect(self.start_background_sync)
-        self.sync_timer.start(300000) # Every 5 minutes
-        
-        # Trigger initial sync 2 seconds after startup
-        QTimer.singleShot(2000, self.start_background_sync)
+
         
     def load_stylesheet(self):
         try:
@@ -358,23 +339,7 @@ class MainWindow(QMainWindow):
             self.logout_btn.setToolTip("")
             self.logout_btn.setStyleSheet("color: #e74c3c;")
 
-    def start_background_sync(self):
-        if self.sync_worker and self.sync_worker.isRunning():
-            return
-        self.sync_worker = StockSyncWorker(self)
-        self.sync_worker.sync_finished.connect(self.on_sync_finished)
-        self.sync_worker.start()
 
-    def on_sync_finished(self, results):
-        if results.get("success"):
-            logging.info("Background stock sync succeeded!")
-            sup_new = results["suppliers"]["imported"]
-            part_new = results["partners"]["imported"]
-            rec_new = results["receptions"]["imported"]
-            if sup_new > 0 or part_new > 0 or rec_new > 0:
-                self.refresh_active_view()
-        else:
-            logging.warning(f"Background stock sync failed or skipped: {results.get('error')}")
 
     def refresh_active_view(self):
         active_widget = self.stacked_widget.currentWidget()
