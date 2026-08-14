@@ -24,7 +24,13 @@ class PartnerDetailTab(QWidget):
         self.nom_partenaire = nom_partenaire
         self.type_partenaire = type_partenaire
         self.parent_tab = parent_tab
+        self.loaded_filter = None
         self.setup_ui()
+
+    def ensure_loaded(self, month, year):
+        if self.loaded_filter != (month, year):
+            self.load_data(month, year)
+            self.loaded_filter = (month, year)
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
@@ -507,6 +513,7 @@ class SousTraitantsTab(QWidget):
         pid = current.data(Qt.UserRole)
         if pid in self.partner_ledgers:
             widget = self.partner_ledgers[pid]
+            widget.ensure_loaded(self.month, self.year)
             self.stack_ledgers.setCurrentWidget(widget)
         else:
             self.stack_ledgers.setCurrentIndex(0)
@@ -642,20 +649,23 @@ class SousTraitantsTab(QWidget):
         data_conv = data_manager.partenaires.get_partenaires_state("CONVENTION", m, y)
         self.populate_overview_table(self.tbl_conv, self.tbl_total_conv, data_conv)
         
-        # 4. Load detailed data for each partner ledger
-        for pid, ledger in self.partner_ledgers.items():
-            ledger.load_data(m, y)
-
-        # Restore selection
+        # 4. Lazy load detailed data on-demand only for the active selected partner
         if prev_selected_id is not None:
             for i in range(self.list_partners.count()):
                 item = self.list_partners.item(i)
                 if item.data(Qt.UserRole) == prev_selected_id:
                     self.list_partners.setCurrentItem(item)
+                    if prev_selected_id in self.partner_ledgers:
+                        self.partner_ledgers[prev_selected_id].ensure_loaded(m, y)
                     break
         else:
             if self.list_partners.count() > 0:
                 self.list_partners.setCurrentRow(0)
+                first_item = self.list_partners.item(0)
+                if first_item:
+                    pid = first_item.data(Qt.UserRole)
+                    if pid in self.partner_ledgers:
+                        self.partner_ledgers[pid].ensure_loaded(m, y)
             
         # Restore active tab
         if active_index >= 0 and active_index < self.stack_pages.count():

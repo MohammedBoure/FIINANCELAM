@@ -24,7 +24,13 @@ class SupplierDetailTab(QWidget):
         self.id_fournisseur = id_fournisseur
         self.nom_fournisseur = nom_fournisseur
         self.parent_tab = parent_tab
+        self.loaded_filter = None
         self.setup_ui()
+
+    def ensure_loaded(self, month, year):
+        if self.loaded_filter != (month, year):
+            self.load_data(month, year)
+            self.loaded_filter = (month, year)
 
     def setup_ui(self):
         layout = QHBoxLayout(self)
@@ -678,6 +684,7 @@ class EtatFournisseursTab(QWidget):
         id_f = current.data(Qt.UserRole)
         if id_f in self.supplier_ledgers:
             widget = self.supplier_ledgers[id_f]
+            widget.ensure_loaded(self.month, self.year)
             self.stack_ledgers.setCurrentWidget(widget)
         else:
             self.stack_ledgers.setCurrentIndex(0)
@@ -773,20 +780,23 @@ class EtatFournisseursTab(QWidget):
         data_cons = data_manager.fournisseurs.get_fournisseurs_state("CONSOMMABLES", m, y)
         self.populate_total_table(self.tbl_fournisseurs_cons, self.tbl_total_cons, data_cons)
 
-        # 4. Load detailed data for each supplier
-        for id_f, ledger in self.supplier_ledgers.items():
-            ledger.load_data(m, y)
-
-        # Restore selection
+        # 4. Lazy load detailed data on-demand only for the active selected supplier
         if prev_selected_id is not None:
             for i in range(self.list_suppliers.count()):
                 item = self.list_suppliers.item(i)
                 if item.data(Qt.UserRole) == prev_selected_id:
                     self.list_suppliers.setCurrentItem(item)
+                    if prev_selected_id in self.supplier_ledgers:
+                        self.supplier_ledgers[prev_selected_id].ensure_loaded(m, y)
                     break
         else:
             if self.list_suppliers.count() > 0:
                 self.list_suppliers.setCurrentRow(0)
+                first_item = self.list_suppliers.item(0)
+                if first_item:
+                    id_f = first_item.data(Qt.UserRole)
+                    if id_f in self.supplier_ledgers:
+                        self.supplier_ledgers[id_f].ensure_loaded(m, y)
 
         # Restore active tab
         if active_index >= 0 and active_index < self.stack_pages.count():
