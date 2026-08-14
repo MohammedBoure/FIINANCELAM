@@ -298,9 +298,6 @@ class MainWindow(QMainWindow):
             
         self.stacked_widget.setCurrentWidget(self.pages[key])
         self._bind_activity_tabs(self.pages[key], key)
-        
-        if key in ("Fournisseurs", "Partenaires"):
-            self.start_background_sync()
 
     def _bind_activity_tabs(self, page, section_code):
         """Attach tab context without treating navigation as an audited event."""
