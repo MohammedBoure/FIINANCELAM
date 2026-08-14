@@ -92,7 +92,8 @@ SCHEMA_QUERIES = [
         type_operation ENUM('ENTREE', 'SORTIE') NOT NULL,
         categorie_operation ENUM('CA_LAM', 'CA_CONVENTION', 'CA_ST', 'ENTREES_SUPP', 'AUTRE_SORTIE', 'DEPENSE_VEHICULE') NOT NULL DEFAULT 'AUTRE_SORTIE',
         montant DECIMAL(15,2) NOT NULL,
-        designation VARCHAR(255) NOT NULL
+        designation VARCHAR(255) NOT NULL,
+        est_paye TINYINT(1) NOT NULL DEFAULT 1
     ) ENGINE=InnoDB;""",
 
     # --- 3. Sous-traitants & Conventions ---
@@ -413,11 +414,20 @@ class SchemaInitializerMixin:
                 except mysql.connector.Error as err:
                     logging.warning(f"Migration check warning for Operations_Partenaires: {err}")
 
-                # Auto-migration check for Mouvement_Coffre ENUM update
+                # Auto-migration check for Mouvement_Coffre ENUM update and est_paye column
                 try:
                     cursor.execute("ALTER TABLE Mouvement_Coffre MODIFY COLUMN categorie_operation ENUM('CA_LAM', 'CA_CONVENTION', 'CA_ST', 'ENTREES_SUPP', 'AUTRE_SORTIE', 'DEPENSE_VEHICULE') NOT NULL DEFAULT 'AUTRE_SORTIE'")
                 except mysql.connector.Error as err:
                     logging.warning(f"Migration check warning for Mouvement_Coffre ENUM: {err}")
+
+                try:
+                    cursor.execute("DESCRIBE Mouvement_Coffre")
+                    existing_cols = {row[0].lower() for row in cursor.fetchall()}
+                    if "est_paye" not in existing_cols:
+                        logging.info("Migration: Adding column est_paye to Mouvement_Coffre...")
+                        cursor.execute("ALTER TABLE Mouvement_Coffre ADD COLUMN est_paye TINYINT(1) NOT NULL DEFAULT 1")
+                except mysql.connector.Error as err:
+                    logging.warning(f"Migration check warning for Mouvement_Coffre (est_paye): {err}")
 
                 # Auto-migration check for Vehicule_Service
                 try:

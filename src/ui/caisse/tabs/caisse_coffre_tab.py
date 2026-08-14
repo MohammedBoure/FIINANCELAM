@@ -153,11 +153,12 @@ class CaisseCoffreTab(QWidget):
         entrees_layout = QVBoxLayout(tab_entrees)
         
         self.tbl_entrees = QTableWidget()
-        self.tbl_entrees.setColumnCount(3)
-        self.tbl_entrees.setHorizontalHeaderLabels(["Date", "Montant", "Détail"])
+        self.tbl_entrees.setColumnCount(4)
+        self.tbl_entrees.setHorizontalHeaderLabels(["Date", "Montant", "Détail", "Payé"])
         self.tbl_entrees.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.tbl_entrees.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tbl_entrees.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tbl_entrees.cellDoubleClicked.connect(self.on_entree_cell_double_clicked)
         
         self.toolbar_entrees = make_table_editable(
             self.tbl_entrees, "Mouvement_Coffre", "id_transaction",
@@ -400,6 +401,15 @@ class CaisseCoffreTab(QWidget):
             self.tbl_entrees.setItem(i, 1, QTableWidgetItem(f"{row['montant']:.2f}"))
             self.tbl_entrees.setItem(i, 2, QTableWidgetItem(str(row['designation'])))
             
+            is_paid = bool(row.get('est_paye', 1) if row.get('est_paye') is not None else 1)
+            item_paid = QTableWidgetItem("Oui" if is_paid else "Non")
+            item_paid.setTextAlignment(Qt.AlignCenter)
+            if is_paid:
+                item_paid.setForeground(QColor("#2e7d32"))
+            else:
+                item_paid.setForeground(QColor("#c62828"))
+            self.tbl_entrees.setItem(i, 3, item_paid)
+            
         # Sorties
         self.tbl_sorties.setRowCount(len(sorties))
         for i, row in enumerate(sorties):
@@ -424,3 +434,15 @@ class CaisseCoffreTab(QWidget):
         
         self.lbl_prof_pct.setText(f"{prof_summary['profitability_pct']:.2f} %")
         self.lbl_prof_pct.setStyleSheet(f"color: {prof_color};")
+
+    def on_entree_cell_double_clicked(self, row, col):
+        if col == 3:  # Toggle Payé column
+            item_date = self.tbl_entrees.item(row, 0)
+            if not item_date:
+                return
+            id_transaction = item_date.data(Qt.UserRole)
+            item_paid = self.tbl_entrees.item(row, 3)
+            current_is_paid = item_paid and item_paid.text() == "Oui"
+            new_val = 0 if current_is_paid else 1
+            data_manager.db.update_record("Mouvement_Coffre", "id_transaction", id_transaction, {"est_paye": new_val})
+            self.load_data()

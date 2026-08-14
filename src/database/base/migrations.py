@@ -336,6 +336,7 @@ def _apply_financial_operational_schema(cursor):
     """Additive fields needed for paid movements, annual SGA, and reversals."""
     _ensure_column(cursor, "Mouvement_Coffre", "payment_status", "ENUM('PENDING', 'PAID', 'VOID') NOT NULL DEFAULT 'PAID'")
     _ensure_column(cursor, "Mouvement_Coffre", "remarks", "TEXT NULL")
+    _ensure_column(cursor, "Mouvement_Coffre", "est_paye", "TINYINT(1) NOT NULL DEFAULT 1")
     _ensure_column(cursor, "Compte_SGA", "is_void", "TINYINT(1) NOT NULL DEFAULT 0")
     _ensure_column(cursor, "Compte_SGA", "void_reason", "TEXT NULL")
     _ensure_column(cursor, "Compte_SGA", "voided_by", "VARCHAR(100) NULL")

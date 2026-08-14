@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QMessageBox, QLineEdit, QComboBox, QDoubleSpinBox, QDateEdit, QTextEdit
+from PySide6.QtWidgets import QMessageBox, QLineEdit, QComboBox, QDoubleSpinBox, QDateEdit, QTextEdit, QCheckBox
 from PySide6.QtCore import QDate
 from ui.base_dialog import BaseDialog
 from database import data_manager
@@ -221,14 +221,19 @@ class MouvementCoffreDialog(BaseDialog):
         
         self.txt_des = QLineEdit()
         
+        self.chk_est_paye = QCheckBox("Payé (Réglé)")
+        self.chk_est_paye.setChecked(True)
+        
         self.form_layout.addRow("Date Transaction:", self.txt_date)
         self.form_layout.addRow("Montant:", self.val_montant)
         self.form_layout.addRow("Désignation:", self.txt_des)
+        self.form_layout.addRow("Statut Paiement:", self.chk_est_paye)
 
         if record:
             self.txt_date.setDate(QDate.fromString(str(record.get('date_transaction')), "yyyy-MM-dd"))
             self.val_montant.setValue(float(record.get('montant', 0.0) or 0.0))
             self.txt_des.setText(record.get('designation', ''))
+            self.chk_est_paye.setChecked(bool(record.get('est_paye', 1) if record.get('est_paye') is not None else 1))
 
     def save_data(self):
         if not self.txt_des.text().strip():
@@ -236,6 +241,7 @@ class MouvementCoffreDialog(BaseDialog):
             return
             
         date_str = self.txt_date.date().toString("yyyy-MM-dd")
+        est_paye_val = 1 if self.chk_est_paye.isChecked() else 0
         if self.record:
             success, _ = data_manager.db.update_record(
                 "Mouvement_Coffre", "id_transaction", self.record['id_transaction'],
@@ -244,13 +250,15 @@ class MouvementCoffreDialog(BaseDialog):
                     "type_operation": self.type_operation,
                     "categorie_operation": self.categorie_operation,
                     "montant": self.val_montant.value(),
-                    "designation": self.txt_des.text().strip()
+                    "designation": self.txt_des.text().strip(),
+                    "est_paye": est_paye_val
                 }
             )
         else:
             success = data_manager.caisse.add_coffre_movement(
                 date_str, self.type_operation, self.categorie_operation,
-                self.val_montant.value(), self.txt_des.text().strip()
+                self.val_montant.value(), self.txt_des.text().strip(),
+                est_paye=est_paye_val
             )
             
         if success:

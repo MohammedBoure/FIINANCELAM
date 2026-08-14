@@ -9,3 +9,7 @@ src/dist/
 .vscode/
 .idea/
 *.sql
+*.pdf
+*.json
+*.rar
+*.zip

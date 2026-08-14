@@ -1,4 +1,4 @@
-﻿"""Cash, coffre, and closure operations guarded by accounting governance."""
+"""Cash, coffre, and closure operations guarded by accounting governance."""
 
 from __future__ import annotations
 
@@ -186,21 +186,22 @@ class CaisseManager:
 
     def add_coffre_movement(
         self, date_transaction, type_operation, categorie_operation, montant, designation,
-        actor_username="system", payment_status="PAID", remarks=None,
+        actor_username="system", payment_status="PAID", remarks=None, est_paye=1,
     ):
         period = self.governance.assert_writable_period(date_transaction, actor_username)
         if payment_status not in {"PENDING", "PAID", "VOID"}:
             raise ValueError("Unsupported coffre payment status.")
+        est_paye_val = 1 if est_paye else 0
         success, entity_id = self.db.execute(
             """INSERT INTO Mouvement_Coffre
-               (date_transaction, type_operation, categorie_operation, montant, designation, period_id, payment_status, remarks)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-            (date_transaction, type_operation, categorie_operation, montant, designation, period["id_period"], payment_status, remarks),
+               (date_transaction, type_operation, categorie_operation, montant, designation, period_id, payment_status, remarks, est_paye)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (date_transaction, type_operation, categorie_operation, montant, designation, period["id_period"], payment_status, remarks, est_paye_val),
         )
         if success:
             self.governance.record_audit(
                 actor_username, "COFFRE_MOVEMENT_CREATED", "Mouvement_Coffre", entity_id,
-                period["id_period"], new_values={"type": type_operation, "category": categorie_operation, "amount": montant, "payment_status": payment_status},
+                period["id_period"], new_values={"type": type_operation, "category": categorie_operation, "amount": montant, "payment_status": payment_status, "est_paye": est_paye_val},
                 reason=remarks,
             )
         return success
