@@ -2,9 +2,9 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QTableWidget, QTableWidgetItem, QHeaderView,
     QPushButton, QMessageBox, QLineEdit,
-    QListWidget, QListWidgetItem, QStackedWidget, QButtonGroup
+    QListWidget, QListWidgetItem, QStackedWidget, QButtonGroup, QComboBox
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QDate
 from PySide6.QtGui import QFont, QColor, QIcon
 from database import data_manager
 from ui.table_helper import (
@@ -381,10 +381,56 @@ class SousTraitantsTab(QWidget):
         self.btn_page_tous.setChecked(True)
         nav_layout.addStretch()
         
+        # Month & Year Filters
+        lbl_month = QLabel("Mois:")
+        lbl_month.setStyleSheet("font-size: 13px; color: #475569; font-weight: 500;")
+        self.cb_month = QComboBox()
+        self.cb_month.addItems(["Tous", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", 
+                               "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"])
+        self.cb_month.setStyleSheet("""
+            QComboBox {
+                padding: 4px 8px;
+                border-radius: 6px;
+                border: 1px solid #cfd8dc;
+                background-color: white;
+                font-size: 13px;
+                color: #2c3e50;
+            }
+            QComboBox:focus { border: 1.5px solid #007572; }
+        """)
+        
+        lbl_year = QLabel("Année:")
+        lbl_year.setStyleSheet("font-size: 13px; color: #475569; font-weight: 500;")
+        self.cb_year = QComboBox()
+        current_year = QDate.currentDate().year()
+        self.cb_year.addItems(["Tous"] + [str(y) for y in range(current_year - 2, current_year + 5)])
+        self.cb_year.setStyleSheet("""
+            QComboBox {
+                padding: 4px 8px;
+                border-radius: 6px;
+                border: 1px solid #cfd8dc;
+                background-color: white;
+                font-size: 13px;
+                color: #2c3e50;
+            }
+            QComboBox:focus { border: 1.5px solid #007572; }
+        """)
+        
+        self.cb_month.setCurrentIndex(QDate.currentDate().month())
+        self.cb_year.setCurrentText(str(current_year))
+        
+        self.cb_month.currentIndexChanged.connect(self.on_filter_changed)
+        self.cb_year.currentTextChanged.connect(self.on_filter_changed)
+        
+        nav_layout.addWidget(lbl_month)
+        nav_layout.addWidget(self.cb_month)
+        nav_layout.addWidget(lbl_year)
+        nav_layout.addWidget(self.cb_year)
+
         # Search bar
         self.txt_search = QLineEdit()
         self.txt_search.setPlaceholderText("Rechercher...")
-        self.txt_search.setFixedWidth(220)
+        self.txt_search.setFixedWidth(180)
         self.txt_search.setStyleSheet("""
             QLineEdit {
                 padding: 5px 12px;
@@ -410,6 +456,15 @@ class SousTraitantsTab(QWidget):
         self.tbl_tous.doubleClicked.connect(lambda index: self.on_overview_row_double_clicked(self.tbl_tous, index))
         self.tbl_st.doubleClicked.connect(lambda index: self.on_overview_row_double_clicked(self.tbl_st, index))
         self.tbl_conv.doubleClicked.connect(lambda index: self.on_overview_row_double_clicked(self.tbl_conv, index))
+
+    def on_filter_changed(self):
+        month = self.cb_month.currentIndex()
+        year = self.cb_year.currentText()
+        
+        filter_month = None if month == 0 else month
+        filter_year = None if year == "Tous" else int(year)
+        
+        self.load_data(filter_month, filter_year)
 
     def on_nav_changed(self, page_id):
         self.stack_pages.setCurrentIndex(page_id)
