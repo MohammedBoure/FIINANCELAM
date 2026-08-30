@@ -280,27 +280,6 @@ class CaisseCoffreTab(QWidget):
         # 4. Tab: SORTIES COFFRE
         tab_sorties = QWidget()
         sorties_layout = QVBoxLayout(tab_sorties)
-        sorties_layout.setContentsMargins(10, 10, 10, 10)
-        sorties_layout.setSpacing(12)
-        
-        # 4.1 Group: Sorties Directes du Coffre
-        group_direct = QGroupBox("SORTIES DU COFFRE")
-        group_direct.setStyleSheet("""
-            QGroupBox {
-                font-weight: bold;
-                color: #007572;
-                border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                margin-top: 6px;
-                padding-top: 10px;
-            }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 4px;
-            }
-        """)
-        layout_direct = QVBoxLayout(group_direct)
         
         self.tbl_sorties = QTableWidget()
         self.tbl_sorties.setColumnCount(3)
@@ -314,38 +293,13 @@ class CaisseCoffreTab(QWidget):
             lambda r: self.tbl_sorties.item(r, 0).data(Qt.UserRole) if self.tbl_sorties.item(r, 0) else None,
             MouvementCoffreDialog, self.load_data, self,
             add_callback=self.add_coffre_mvt_sortie,
-            add_label="Ajouter Sortie Coffre"
+            add_label="Ajouter Sortie"
         )
-        layout_direct.addWidget(self.toolbar_sorties)
-        layout_direct.addWidget(self.tbl_sorties)
-        sorties_layout.addWidget(group_direct)
-
-        # 4.2 Group: Mouvements de Profitabilité (Sorties Décalées)
-        group_prof_sorties = QGroupBox("MOUVEMENTS DE PROFITABILITÉ SORTANTS (DÉCALÉS VERS D'AUTRES MOIS)")
-        group_prof_sorties.setStyleSheet("""
-            QGroupBox {
-                font-weight: bold;
-                color: #007572;
-                border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                margin-top: 6px;
-                padding-top: 10px;
-            }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 4px;
-            }
-        """)
-        layout_prof_sorties = QVBoxLayout(group_prof_sorties)
-
-        prof_tb_layout = QHBoxLayout()
-        prof_tb_layout.setContentsMargins(0, 0, 0, 0)
-        prof_tb_layout.setSpacing(8)
-
-        self.btn_add_prof_mvt = QPushButton("➕ Transférer Profitabilité")
-        self.btn_add_prof_mvt.setCursor(Qt.PointingHandCursor)
-        self.btn_add_prof_mvt.setStyleSheet("""
+        
+        # Add button for transferring profitability
+        self.btn_add_prof_transfer = QPushButton("➕ Transférer Profitabilité")
+        self.btn_add_prof_transfer.setCursor(Qt.PointingHandCursor)
+        self.btn_add_prof_transfer.setStyleSheet("""
             QPushButton {
                 background-color: #007572;
                 color: #ffffff;
@@ -358,58 +312,13 @@ class CaisseCoffreTab(QWidget):
             QPushButton:hover { background-color: #005a58; }
             QPushButton:pressed { background-color: #004341; }
         """)
-        self.btn_add_prof_mvt.clicked.connect(self.add_prof_mvt)
+        self.btn_add_prof_transfer.clicked.connect(self.add_prof_mvt)
+        self.toolbar_sorties.layout().insertWidget(1, self.btn_add_prof_transfer)
 
-        self.btn_edit_prof_mvt = QPushButton("✏️ Modifier")
-        self.btn_edit_prof_mvt.setCursor(Qt.PointingHandCursor)
-        self.btn_edit_prof_mvt.setStyleSheet("""
-            QPushButton {
-                background-color: #f8fafc;
-                color: #1e293b;
-                font-weight: bold;
-                padding: 6px 14px;
-                border: 1px solid #cbd5e1;
-                border-radius: 5px;
-                font-size: 12px;
-            }
-            QPushButton:hover { background-color: #f1f5f9; border-color: #94a3b8; }
-            QPushButton:pressed { background-color: #e2e8f0; }
-        """)
-        self.btn_edit_prof_mvt.clicked.connect(self.edit_prof_mvt)
-
-        self.btn_del_prof_mvt = QPushButton("🗑️ Supprimer")
-        self.btn_del_prof_mvt.setCursor(Qt.PointingHandCursor)
-        self.btn_del_prof_mvt.setStyleSheet("""
-            QPushButton {
-                background-color: #fef2f2;
-                color: #991b1b;
-                font-weight: bold;
-                padding: 6px 14px;
-                border: 1px solid #fca5a5;
-                border-radius: 5px;
-                font-size: 12px;
-            }
-            QPushButton:hover { background-color: #fee2e2; border-color: #f87171; }
-            QPushButton:pressed { background-color: #fecaca; }
-        """)
-        self.btn_del_prof_mvt.clicked.connect(self.delete_prof_mvt)
-
-        prof_tb_layout.addWidget(self.btn_add_prof_mvt)
-        prof_tb_layout.addWidget(self.btn_edit_prof_mvt)
-        prof_tb_layout.addWidget(self.btn_del_prof_mvt)
-        prof_tb_layout.addStretch()
-        layout_prof_sorties.addLayout(prof_tb_layout)
-
-        self.tbl_sorties_prof = QTableWidget()
-        self.tbl_sorties_prof.setColumnCount(4)
-        self.tbl_sorties_prof.setHorizontalHeaderLabels(["ID", "Période Destination", "Désignation", "Montant"])
-        self.tbl_sorties_prof.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.tbl_sorties_prof.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.tbl_sorties_prof.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.tbl_sorties_prof.cellDoubleClicked.connect(self.on_sorties_prof_double_clicked)
-        layout_prof_sorties.addWidget(self.tbl_sorties_prof)
-
-        sorties_layout.addWidget(group_prof_sorties)
+        sorties_layout.addWidget(self.toolbar_sorties)
+        sorties_layout.addWidget(self.tbl_sorties)
+        
+        self.sub_tabs.addTab(tab_sorties, "SORTIES COFFRE")
         
         self.sub_tabs.addTab(tab_sorties, "SORTIES COFFRE")
         
@@ -495,53 +404,6 @@ class CaisseCoffreTab(QWidget):
         dlg = MouvementProfitabiliteDialog(self, default_source_month=month, default_source_year=year)
         if dlg.exec():
             self.load_data()
-
-    def edit_prof_mvt(self):
-        selected_row = self.tbl_sorties_prof.currentRow()
-        if selected_row < 0:
-            QMessageBox.information(self, "Information", "Veuillez sélectionner un mouvement à modifier dans la liste des mouvements de profitabilité sortants.")
-            return
-        item_0 = self.tbl_sorties_prof.item(selected_row, 0)
-        if not item_0:
-            return
-        record = item_0.data(Qt.UserRole)
-        if not record or not isinstance(record, dict) or 'id_movement' not in record:
-            QMessageBox.information(self, "Information", "Cette ligne ne correspond pas à un mouvement modifiable.")
-            return
-        dlg = MouvementProfitabiliteDialog(self, record=record)
-        if dlg.exec():
-            self.load_data()
-
-    def delete_prof_mvt(self):
-        selected_row = self.tbl_sorties_prof.currentRow()
-        if selected_row < 0:
-            QMessageBox.information(self, "Information", "Veuillez sélectionner un mouvement à supprimer dans la liste des mouvements de profitabilité sortants.")
-            return
-        item_0 = self.tbl_sorties_prof.item(selected_row, 0)
-        if not item_0:
-            return
-        record = item_0.data(Qt.UserRole)
-        if not record or not isinstance(record, dict) or 'id_movement' not in record:
-            QMessageBox.information(self, "Information", "Cette ligne ne correspond pas à un mouvement supprimable.")
-            return
-        
-        reply = QMessageBox.question(
-            self, "Confirmation",
-            f"Voulez-vous vraiment supprimer ce mouvement de profitabilité ({record.get('designation', '')}) ?",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
-        )
-        if reply == QMessageBox.Yes:
-            if data_manager.profitability.delete_transfer(record['id_movement']):
-                self.load_data()
-            else:
-                QMessageBox.critical(self, "Erreur", "Impossible de supprimer ce mouvement.")
-
-    def on_sorties_prof_double_clicked(self, row, col):
-        item_0 = self.tbl_sorties_prof.item(row, 0)
-        if item_0:
-            record = item_0.data(Qt.UserRole)
-            if record and isinstance(record, dict) and 'id_movement' in record:
-                self.edit_prof_mvt()
 
     def load_data(self):
         month, year = self.get_filter_dates()
@@ -889,34 +751,6 @@ class CaisseCoffreTab(QWidget):
         it_pct_val.setBackground(QColor("#f0fdfa"))
         it_pct_val.setForeground(QColor(pct_color))
         self.tbl_mouvement_prof.setItem(row_idx, 1, it_pct_val)
-
-        # --- Populate Sorties Coffre Tab: tbl_sorties_prof ---
-        self.tbl_sorties_prof.setRowCount(len(outflows))
-        for i, out in enumerate(outflows):
-            id_item = QTableWidgetItem(str(out.get('id_movement', '')))
-            id_item.setData(Qt.UserRole, out)
-            id_item.setTextAlignment(Qt.AlignCenter)
-
-            dest_m = out.get('destination_mois', 1)
-            dest_y = out.get('destination_annee', '')
-            dest_name = months_names[dest_m - 1] if (isinstance(dest_m, int) and 1 <= dest_m <= 12) else str(dest_m)
-            periode_str = f"{dest_name} {dest_y}"
-            dest_item = QTableWidgetItem(periode_str)
-            dest_item.setTextAlignment(Qt.AlignCenter)
-            dest_item.setData(Qt.UserRole, out)
-
-            des_item = QTableWidgetItem(out.get('designation', ''))
-            des_item.setData(Qt.UserRole, out)
-
-            amt_item = QTableWidgetItem(f"{float(out.get('amount', 0.0)):,.2f} DA".replace(",", " ").replace(".", ","))
-            amt_item.setFont(f_bold)
-            amt_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            amt_item.setData(Qt.UserRole, out)
-
-            self.tbl_sorties_prof.setItem(i, 0, id_item)
-            self.tbl_sorties_prof.setItem(i, 1, dest_item)
-            self.tbl_sorties_prof.setItem(i, 2, des_item)
-            self.tbl_sorties_prof.setItem(i, 3, amt_item)
 
     def on_entree_cell_double_clicked(self, row, col):
         if col == 3:  # Toggle Payé column

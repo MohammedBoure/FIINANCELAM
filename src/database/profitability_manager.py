@@ -191,6 +191,24 @@ class ProfitabilityManager:
                    VALUES (%s, 'PROFITABILITY', %s, %s, %s)""",
                 (dst_period["id_period"], amount, src_period["id_period"], designation),
             )
+            # Sync corresponding records in Mouvement_Coffre
+            src_date = f"{source_year}-{int(source_month):02d}-28"
+            dst_date = f"{dest_year}-{int(dest_month):02d}-01"
+            months = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
+            src_name = months[int(source_month) - 1] if 1 <= int(source_month) <= 12 else str(source_month)
+            inflow_des = f"MOUVEMENT PROFITABILITÉ - REÇU DE {src_name.upper()} {source_year}"
+
+            self.db.execute(
+                """INSERT INTO Mouvement_Coffre (date_transaction, type_operation, categorie_operation, montant, designation, est_paye)
+                   VALUES (%s, 'SORTIE', 'TRANSFERT_PROFITABILITE', %s, %s, 1)""",
+                (src_date, amount, designation),
+            )
+            self.db.execute(
+                """INSERT INTO Mouvement_Coffre (date_transaction, type_operation, categorie_operation, montant, designation, est_paye)
+                   VALUES (%s, 'ENTREE', 'ENTREES_SUPP', %s, %s, 1)""",
+                (dst_date, amount, inflow_des),
+            )
+
             self.governance.record_audit(
                 actor_username, "PROFITABILITY_MOVEMENT_CREATED", "Profitability_Movements", entity_id,
                 dst_period["id_period"],
@@ -200,12 +218,13 @@ class ProfitabilityManager:
         return success, entity_id
 
     def delete_transfer(self, movement_id, actor_username="system"):
-        """Delete an existing profitability transfer and remove associated carryover."""
+        """Delete an existing profitability transfer and remove associated carryover and coffre entries."""
         movement = self.db.fetch_one("SELECT * FROM Profitability_Movements WHERE id_movement = %s", (movement_id,))
         if not movement:
             return False
 
         src = self.db.fetch_one("SELECT * FROM Accounting_Periods WHERE id_period = %s", (movement["source_period_id"],))
+        dst = self.db.fetch_one("SELECT * FROM Accounting_Periods WHERE id_period = %s", (movement["destination_period_id"],))
         if src:
             self.governance.assert_writable_period(f"{src['annee']}-{int(src['mois']):02d}-01", actor_username)
 
@@ -214,6 +233,21 @@ class ProfitabilityManager:
             "DELETE FROM Monthly_Carryovers WHERE period_id = %s AND source_period_id = %s AND carryover_type = 'PROFITABILITY'",
             (movement["destination_period_id"], movement["source_period_id"]),
         )
+
+        # Clean Mouvement_Coffre entries for this movement
+        if movement.get("designation"):
+            self.db.execute(
+                "DELETE FROM Mouvement_Coffre WHERE type_operation = 'SORTIE' AND designation = %s",
+                (movement["designation"],),
+            )
+        if src:
+            months = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
+            src_name = months[int(src["mois"]) - 1] if 1 <= int(src["mois"]) <= 12 else str(src["mois"])
+            inflow_des = f"MOUVEMENT PROFITABILITÉ - REÇU DE {src_name.upper()} {src['annee']}"
+            self.db.execute(
+                "DELETE FROM Mouvement_Coffre WHERE type_operation = 'ENTREE' AND designation = %s",
+                (inflow_des,),
+            )
 
         success, _ = self.db.execute("DELETE FROM Profitability_Movements WHERE id_movement = %s", (movement_id,))
         if success:
@@ -245,24 +279,31 @@ class ProfitabilityManager:
         dst_period = self.governance.get_or_create_period(f"{dest_year}-{int(dest_month):02d}-01", actor_username)
         self.governance.assert_writable_period(f"{dest_year}-{int(dest_month):02d}-01", actor_username)
 
+        months = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
         if not designation or not designation.strip():
-            months = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
             dest_name = months[int(dest_month) - 1] if 1 <= int(dest_month) <= 12 else str(dest_month)
-            designation = f"MOUVEMENT PROFITABILITÉ - DÉCALÉ VERS MOIS DE {dest_name.upper()} {dest_year}"
+            new_designation = f"MOUVEMENT PROFITABILITÉ - DÉCALÉ VERS MOIS DE {dest_name.upper()} {dest_year}"
         else:
-            designation = designation.strip()
+            new_designation = designation.strip()
 
-        # Clean old carryover
+        old_des = movement.get("designation")
+
+        # Clean old carryover & Mouvement_Coffre
         self.db.execute(
             "DELETE FROM Monthly_Carryovers WHERE period_id = %s AND source_period_id = %s AND carryover_type = 'PROFITABILITY'",
             (movement["destination_period_id"], movement["source_period_id"]),
         )
+        if old_des:
+            self.db.execute("DELETE FROM Mouvement_Coffre WHERE type_operation = 'SORTIE' AND designation = %s", (old_des,))
+            src_name = months[int(src["mois"]) - 1] if 1 <= int(src["mois"]) <= 12 else str(src["mois"])
+            old_inflow_des = f"MOUVEMENT PROFITABILITÉ - REÇU DE {src_name.upper()} {src['annee']}"
+            self.db.execute("DELETE FROM Mouvement_Coffre WHERE type_operation = 'ENTREE' AND designation = %s", (old_inflow_des,))
 
         success, _ = self.db.execute(
             """UPDATE Profitability_Movements
                SET destination_period_id = %s, amount = %s, designation = %s
                WHERE id_movement = %s""",
-            (dst_period["id_period"], amount, designation, movement_id),
+            (dst_period["id_period"], amount, new_designation, movement_id),
         )
 
         if success and movement.get("status") == "APPROVED":
@@ -270,13 +311,31 @@ class ProfitabilityManager:
                 """INSERT IGNORE INTO Monthly_Carryovers
                    (period_id, carryover_type, amount, source_period_id, notes)
                    VALUES (%s, 'PROFITABILITY', %s, %s, %s)""",
-                (dst_period["id_period"], amount, movement["source_period_id"], designation),
+                (dst_period["id_period"], amount, movement["source_period_id"], new_designation),
             )
+            # Re-insert updated Mouvement_Coffre entries
+            src_date = f"{src['annee']}-{int(src['mois']):02d}-28"
+            dst_date = f"{dest_year}-{int(dest_month):02d}-01"
+            src_name = months[int(src["mois"]) - 1] if 1 <= int(src["mois"]) <= 12 else str(src["mois"])
+            inflow_des = f"MOUVEMENT PROFITABILITÉ - REÇU DE {src_name.upper()} {src['annee']}"
+
+            self.db.execute(
+                """INSERT INTO Mouvement_Coffre (date_transaction, type_operation, categorie_operation, montant, designation, est_paye)
+                   VALUES (%s, 'SORTIE', 'TRANSFERT_PROFITABILITE', %s, %s, 1)""",
+                (src_date, amount, new_designation),
+            )
+            self.db.execute(
+                """INSERT INTO Mouvement_Coffre (date_transaction, type_operation, categorie_operation, montant, designation, est_paye)
+                   VALUES (%s, 'ENTREE', 'ENTREES_SUPP', %s, %s, 1)""",
+                (dst_date, amount, inflow_des),
+            )
+
             self.governance.record_audit(
                 actor_username, "PROFITABILITY_MOVEMENT_UPDATED", "Profitability_Movements", movement_id,
                 dst_period["id_period"],
-                new_values={"destination_period_id": dst_period["id_period"], "amount": float(amount), "designation": designation},
-                reason=designation,
+                new_values={"destination_period_id": dst_period["id_period"], "amount": float(amount), "designation": new_designation},
+                reason=new_designation,
             )
         return success
+
 
