@@ -6,13 +6,22 @@ import logging
 from decimal import Decimal
 from typing import Any, Mapping
 
-from financial_calculations import (
-    calculate_comprehensive_statistics,
-    calculate_coffre_summary,
-    calculate_profitability_metrics,
-    money,
-)
-from governance_manager import GovernanceManager
+try:
+    from .financial_calculations import (
+        calculate_comprehensive_statistics,
+        calculate_coffre_summary,
+        calculate_profitability_metrics,
+        money,
+    )
+    from .governance_manager import GovernanceManager
+except ImportError:
+    from financial_calculations import (
+        calculate_comprehensive_statistics,
+        calculate_coffre_summary,
+        calculate_profitability_metrics,
+        money,
+    )
+    from governance_manager import GovernanceManager
 
 
 class FinancialStatisticsManager:
