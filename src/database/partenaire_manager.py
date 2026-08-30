@@ -75,66 +75,92 @@ class PartenaireManager:
                     p.id_partenaire,
                     p.nom_partenaire,
                     p.type_partenaire,
-                    
-                    -- MONTANT (operations in this month)
-                    IFNULL((SELECT SUM(o.montant_total) FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire AND MONTH(o.date_operation) = %s AND YEAR(o.date_operation) = %s), 0) AS montant,
-                    
-                    -- VERSEMENT (payments in this month)
-                    IFNULL((SELECT SUM(pm.montant_verse) FROM Paiements_Partenaires pm JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation WHERE o.id_partenaire = p.id_partenaire AND MONTH(pm.date_paiement) = %s AND YEAR(pm.date_paiement) = %s), 0) AS versement,
-                    
-                    -- DATE DE RECEPTION (latest reception date in this month)
-                    (SELECT MAX(o.date_reception) FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire AND MONTH(o.date_operation) = %s AND YEAR(o.date_operation) = %s) AS date_reception,
-                    
-                    -- MODE PAIEMENT (latest payment mode in this month)
-                    (SELECT pm.mode_paiement FROM Paiements_Partenaires pm JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation WHERE o.id_partenaire = p.id_partenaire AND MONTH(pm.date_paiement) = %s AND YEAR(pm.date_paiement) = %s ORDER BY pm.date_paiement DESC, pm.id_paiement DESC LIMIT 1) AS mode_paiement,
-                    
-                    -- RESTE MOIS PRECEDANTS
-                    -- solde_initial + operations_before - payments_before
-                    p.solde_initial + 
-                    IFNULL((SELECT SUM(o.montant_total) FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire AND (YEAR(o.date_operation) < %s OR (YEAR(o.date_operation) = %s AND MONTH(o.date_operation) < %s))), 0) -
-                    IFNULL((SELECT SUM(pm.montant_verse) FROM Paiements_Partenaires pm JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation WHERE o.id_partenaire = p.id_partenaire AND (YEAR(pm.date_paiement) < %s OR (YEAR(pm.date_paiement) = %s AND MONTH(pm.date_paiement) < %s))), 0) AS reste_mois_precedants,
-                    
-                    -- REMARQUES (concatenated observations in this month)
-                    (SELECT GROUP_CONCAT(o.observation SEPARATOR '; ') FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire AND MONTH(o.date_operation) = %s AND YEAR(o.date_operation) = %s) AS remarques
+                    IFNULL(cur_op.montant, 0) AS montant,
+                    IFNULL(cur_pay.versement, 0) AS versement,
+                    cur_op.date_reception AS date_reception,
+                    cur_pay.mode_paiement AS mode_paiement,
+                    IFNULL(p.solde_initial, 0) + IFNULL(prev_op.prev_montant, 0) - IFNULL(prev_pay.prev_versement, 0) AS reste_mois_precedants,
+                    cur_op.remarques AS remarques
                 FROM Partenaires p
+                LEFT JOIN (
+                    SELECT 
+                        id_partenaire,
+                        SUM(montant_total) AS montant,
+                        MAX(date_reception) AS date_reception,
+                        GROUP_CONCAT(observation SEPARATOR '; ') AS remarques
+                    FROM Operations_Partenaires
+                    WHERE MONTH(date_operation) = %s AND YEAR(date_operation) = %s
+                    GROUP BY id_partenaire
+                ) cur_op ON p.id_partenaire = cur_op.id_partenaire
+                LEFT JOIN (
+                    SELECT 
+                        o.id_partenaire,
+                        SUM(pm.montant_verse) AS versement,
+                        SUBSTRING_INDEX(GROUP_CONCAT(pm.mode_paiement ORDER BY pm.date_paiement DESC, pm.id_paiement DESC), ',', 1) AS mode_paiement
+                    FROM Paiements_Partenaires pm
+                    JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation
+                    WHERE MONTH(pm.date_paiement) = %s AND YEAR(pm.date_paiement) = %s
+                    GROUP BY o.id_partenaire
+                ) cur_pay ON p.id_partenaire = cur_pay.id_partenaire
+                LEFT JOIN (
+                    SELECT 
+                        id_partenaire,
+                        SUM(montant_total) AS prev_montant
+                    FROM Operations_Partenaires
+                    WHERE (YEAR(date_operation) < %s OR (YEAR(date_operation) = %s AND MONTH(date_operation) < %s))
+                    GROUP BY id_partenaire
+                ) prev_op ON p.id_partenaire = prev_op.id_partenaire
+                LEFT JOIN (
+                    SELECT 
+                        o.id_partenaire,
+                        SUM(pm.montant_verse) AS prev_versement
+                    FROM Paiements_Partenaires pm
+                    JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation
+                    WHERE (YEAR(pm.date_paiement) < %s OR (YEAR(pm.date_paiement) = %s AND MONTH(pm.date_paiement) < %s))
+                    GROUP BY o.id_partenaire
+                ) prev_pay ON p.id_partenaire = prev_pay.id_partenaire
                 {type_filter}
+                ORDER BY p.nom_partenaire ASC
             """
             params = [
                 month, year,
                 month, year,
-                month, year,
-                month, year,
                 year, year, month,
                 year, year, month,
-                month, year
-            ]
-            params.extend(type_params)
+            ] + type_params
         else:
             query = f"""
                 SELECT 
                     p.id_partenaire,
                     p.nom_partenaire,
                     p.type_partenaire,
-                    
-                    -- MONTANT (all operations)
-                    IFNULL((SELECT SUM(o.montant_total) FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire), 0) AS montant,
-                    
-                    -- VERSEMENT (all payments)
-                    IFNULL((SELECT SUM(pm.montant_verse) FROM Paiements_Partenaires pm JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation WHERE o.id_partenaire = p.id_partenaire), 0) AS versement,
-                    
-                    -- DATE DE RECEPTION (latest reception date)
-                    (SELECT MAX(o.date_reception) FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire) AS date_reception,
-                    
-                    -- MODE PAIEMENT (latest payment mode)
-                    (SELECT pm.mode_paiement FROM Paiements_Partenaires pm JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation WHERE o.id_partenaire = p.id_partenaire ORDER BY pm.date_paiement DESC, pm.id_paiement DESC LIMIT 1) AS mode_paiement,
-                    
-                    -- RESTE MOIS PRECEDANTS
-                    p.solde_initial AS reste_mois_precedants,
-                    
-                    -- REMARQUES
-                    (SELECT GROUP_CONCAT(o.observation SEPARATOR '; ') FROM Operations_Partenaires o WHERE o.id_partenaire = p.id_partenaire) AS remarques
+                    IFNULL(all_op.montant, 0) AS montant,
+                    IFNULL(all_pay.versement, 0) AS versement,
+                    all_op.date_reception AS date_reception,
+                    all_pay.mode_paiement AS mode_paiement,
+                    IFNULL(p.solde_initial, 0) AS reste_mois_precedants,
+                    all_op.remarques AS remarques
                 FROM Partenaires p
+                LEFT JOIN (
+                    SELECT 
+                        id_partenaire,
+                        SUM(montant_total) AS montant,
+                        MAX(date_reception) AS date_reception,
+                        GROUP_CONCAT(observation SEPARATOR '; ') AS remarques
+                    FROM Operations_Partenaires
+                    GROUP BY id_partenaire
+                ) all_op ON p.id_partenaire = all_op.id_partenaire
+                LEFT JOIN (
+                    SELECT 
+                        o.id_partenaire,
+                        SUM(pm.montant_verse) AS versement,
+                        SUBSTRING_INDEX(GROUP_CONCAT(pm.mode_paiement ORDER BY pm.date_paiement DESC, pm.id_paiement DESC), ',', 1) AS mode_paiement
+                    FROM Paiements_Partenaires pm
+                    JOIN Operations_Partenaires o ON pm.id_operation = o.id_operation
+                    GROUP BY o.id_partenaire
+                ) all_pay ON p.id_partenaire = all_pay.id_partenaire
                 {type_filter}
+                ORDER BY p.nom_partenaire ASC
             """
             params = type_params
             

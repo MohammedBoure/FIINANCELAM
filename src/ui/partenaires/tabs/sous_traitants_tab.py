@@ -17,18 +17,22 @@ from ui.partenaires.dialogs import PartenaireDialog, OperationPartenaireDialog, 
 _sentinel = object()
 
 
-class PartnerDetailTab(QWidget):
-    def __init__(self, id_partenaire, nom_partenaire, type_partenaire, parent_tab):
+class PartnerDetailWidget(QWidget):
+    def __init__(self, parent_tab):
         super().__init__()
-        self.id_partenaire = id_partenaire
-        self.nom_partenaire = nom_partenaire
-        self.type_partenaire = type_partenaire
         self.parent_tab = parent_tab
+        self.id_partenaire = None
+        self.nom_partenaire = None
+        self.type_partenaire = None
         self.loaded_filter = None
         self.setup_ui()
 
-    def ensure_loaded(self, month, year):
-        if self.loaded_filter != (month, year):
+    def set_partner(self, id_partenaire, nom_partenaire, type_partenaire, month=None, year=None, force=False):
+        if self.id_partenaire != id_partenaire or self.loaded_filter != (month, year) or force:
+            self.id_partenaire = id_partenaire
+            self.nom_partenaire = nom_partenaire
+            self.type_partenaire = type_partenaire
+            self.lbl_title.setText(f"Détails : {self.nom_partenaire} ({self.type_partenaire})")
             self.load_data(month, year)
             self.loaded_filter = (month, year)
 
@@ -39,10 +43,10 @@ class PartnerDetailTab(QWidget):
         
         # Title & Toolbar layout
         header_lay = QHBoxLayout()
-        lbl_title = QLabel(f"Détails : {self.nom_partenaire} ({self.type_partenaire})")
+        self.lbl_title = QLabel("Détails Partenaire")
         font_title = QFont("Arial", 12, QFont.Bold)
-        lbl_title.setFont(font_title)
-        lbl_title.setStyleSheet("color: #007572;")
+        self.lbl_title.setFont(font_title)
+        self.lbl_title.setStyleSheet("color: #007572;")
         
         self.btn_add_op = QPushButton(" + Nouvelle Opération")
         self.btn_add_op.setStyleSheet("background-color: #007572; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
@@ -55,7 +59,7 @@ class PartnerDetailTab(QWidget):
         self.btn_delete.setIcon(get_svg_icon(PATH_DELETE, "#ffffff", 14))
         self.btn_delete.setStyleSheet("background-color: #d32f2f; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
         
-        header_lay.addWidget(lbl_title)
+        header_lay.addWidget(self.lbl_title)
         header_lay.addStretch()
         header_lay.addWidget(self.btn_add_op)
         header_lay.addWidget(self.btn_pay)
@@ -92,6 +96,11 @@ class PartnerDetailTab(QWidget):
         self.tbl_ledger.doubleClicked.connect(self.edit_row)
 
     def load_data(self, month=None, year=None):
+        if not self.id_partenaire:
+            self.tbl_ledger.setRowCount(0)
+            self.tbl_total.clear()
+            return
+            
         ledger_data = data_manager.partenaires.get_partner_ledger(self.id_partenaire, month, year)
         
         info = data_manager.partenaires.get_partner_info(self.id_partenaire)
@@ -178,6 +187,9 @@ class PartnerDetailTab(QWidget):
         self.tbl_total.setItem(0, 5, item_tot_reste_val)
 
     def add_operation(self):
+        if not self.id_partenaire:
+            QMessageBox.warning(self, "Attention", "Veuillez d'abord sélectionner un partenaire.")
+            return
         from ui.partenaires.dialogs import OperationPartenaireDialog
         dlg = OperationPartenaireDialog(self, id_partenaire=self.id_partenaire)
         if dlg.exec():
@@ -185,6 +197,9 @@ class PartnerDetailTab(QWidget):
             self.parent_tab.load_data()
 
     def add_payment(self):
+        if not self.id_partenaire:
+            QMessageBox.warning(self, "Attention", "Veuillez d'abord sélectionner un partenaire.")
+            return
         row = self.tbl_ledger.currentRow()
         id_operation = None
         if row >= 0:
@@ -203,6 +218,8 @@ class PartnerDetailTab(QWidget):
             self.parent_tab.load_data()
 
     def edit_row(self):
+        if not self.id_partenaire:
+            return
         row = self.tbl_ledger.currentRow()
         if row < 0:
             QMessageBox.warning(self, "Attention", "Veuillez sélectionner une ligne à modifier.")
@@ -228,6 +245,8 @@ class PartnerDetailTab(QWidget):
             self.parent_tab.load_data()
 
     def delete_row(self):
+        if not self.id_partenaire:
+            return
         row = self.tbl_ledger.currentRow()
         if row < 0:
             QMessageBox.warning(self, "Attention", "Veuillez sélectionner une ligne à supprimer.")
@@ -255,8 +274,8 @@ class SousTraitantsTab(QWidget):
         super().__init__(parent)
         self.month = None
         self.year = None
-        self.partner_ledgers = {}
         self.setup_ui()
+        self.on_filter_changed()
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
@@ -292,9 +311,8 @@ class SousTraitantsTab(QWidget):
         self.list_partners.currentItemChanged.connect(self.on_detail_partner_changed)
         lay_sidebar.addWidget(self.list_partners)
 
-        # Right side Stacked Widget for ledger views
+        # Right side Stacked Widget for ledger view (Single reusable widget)
         self.stack_ledgers = QStackedWidget()
-        # Empty placeholder widget for when no partner is selected
         placeholder = QWidget()
         lay_placeholder = QVBoxLayout(placeholder)
         lbl_placeholder = QLabel("Veuillez sélectionner un partenaire dans la liste pour afficher sa fiche.")
@@ -302,6 +320,9 @@ class SousTraitantsTab(QWidget):
         lbl_placeholder.setStyleSheet("color: #7f8c8d; font-size: 13px; font-style: italic;")
         lay_placeholder.addWidget(lbl_placeholder)
         self.stack_ledgers.addWidget(placeholder)
+
+        self.detail_widget = PartnerDetailWidget(self)
+        self.stack_ledgers.addWidget(self.detail_widget)
 
         lay_details.addWidget(sidebar)
         lay_details.addWidget(self.stack_ledgers, stretch=1)
@@ -566,12 +587,10 @@ class SousTraitantsTab(QWidget):
             return
             
         pid = current.data(Qt.UserRole)
-        if pid in self.partner_ledgers:
-            widget = self.partner_ledgers[pid]
-            widget.ensure_loaded(self.month, self.year)
-            self.stack_ledgers.setCurrentWidget(widget)
-        else:
-            self.stack_ledgers.setCurrentIndex(0)
+        name = current.text()
+        ptype = current.data(Qt.UserRole + 1) or ""
+        self.detail_widget.set_partner(pid, name, ptype, self.month, self.year)
+        self.stack_ledgers.setCurrentWidget(self.detail_widget)
 
     def create_overview_tab(self, has_toolbar=False):
         tab_widget = QWidget()
@@ -671,14 +690,10 @@ class SousTraitantsTab(QWidget):
 
         partners = data_manager.partenaires.get_partenaires()
         
-        # Clear list and stacked widget
+        # Update list efficiently
+        self.list_partners.blockSignals(True)
         self.list_partners.clear()
-        while self.stack_ledgers.count() > 1:
-            widget = self.stack_ledgers.widget(1)
-            self.stack_ledgers.removeWidget(widget)
-            widget.deleteLater()
-            
-        self.partner_ledgers = {}
+        selected_item_to_set = None
         for partner in partners:
             pid = partner['id_partenaire']
             name = partner['nom_partenaire']
@@ -686,11 +701,11 @@ class SousTraitantsTab(QWidget):
             
             item = QListWidgetItem(name)
             item.setData(Qt.UserRole, pid)
+            item.setData(Qt.UserRole + 1, ptype)
             self.list_partners.addItem(item)
-            
-            ledger_tab = PartnerDetailTab(pid, name, ptype, self)
-            self.stack_ledgers.addWidget(ledger_tab)
-            self.partner_ledgers[pid] = ledger_tab
+            if prev_selected_id is not None and pid == prev_selected_id:
+                selected_item_to_set = item
+        self.list_partners.blockSignals(False)
 
         # 1. Populate TOUS
         data_tous = data_manager.partenaires.get_partenaires_state("TOUS", m, y)
@@ -704,23 +719,21 @@ class SousTraitantsTab(QWidget):
         data_conv = data_manager.partenaires.get_partenaires_state("CONVENTION", m, y)
         self.populate_overview_table(self.tbl_conv, self.tbl_total_conv, data_conv)
         
-        # 4. Lazy load detailed data on-demand only for the active selected partner
-        if prev_selected_id is not None:
-            for i in range(self.list_partners.count()):
-                item = self.list_partners.item(i)
-                if item.data(Qt.UserRole) == prev_selected_id:
-                    self.list_partners.setCurrentItem(item)
-                    if prev_selected_id in self.partner_ledgers:
-                        self.partner_ledgers[prev_selected_id].ensure_loaded(m, y)
-                    break
+        # 4. Update the single detail widget
+        if selected_item_to_set:
+            self.list_partners.setCurrentItem(selected_item_to_set)
+        elif self.list_partners.count() > 0:
+            self.list_partners.setCurrentRow(0)
         else:
-            if self.list_partners.count() > 0:
-                self.list_partners.setCurrentRow(0)
-                first_item = self.list_partners.item(0)
-                if first_item:
-                    pid = first_item.data(Qt.UserRole)
-                    if pid in self.partner_ledgers:
-                        self.partner_ledgers[pid].ensure_loaded(m, y)
+            self.stack_ledgers.setCurrentIndex(0)
+
+        # Force refresh data of current partner
+        cur = self.list_partners.currentItem()
+        if cur:
+            self.detail_widget.set_partner(cur.data(Qt.UserRole), cur.text(), cur.data(Qt.UserRole + 1) or "", m, y, force=True)
+            self.stack_ledgers.setCurrentWidget(self.detail_widget)
+        else:
+            self.stack_ledgers.setCurrentIndex(0)
             
         # Restore active tab
         if active_index >= 0 and active_index < self.stack_pages.count():
