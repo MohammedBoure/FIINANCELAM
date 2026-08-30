@@ -90,7 +90,7 @@ SCHEMA_QUERIES = [
         id_transaction INT AUTO_INCREMENT PRIMARY KEY,
         date_transaction DATE NOT NULL,
         type_operation ENUM('ENTREE', 'SORTIE') NOT NULL,
-        categorie_operation ENUM('CA_LAM', 'CA_CONVENTION', 'CA_ST', 'ENTREES_SUPP', 'AUTRE_SORTIE', 'DEPENSE_VEHICULE') NOT NULL DEFAULT 'AUTRE_SORTIE',
+        categorie_operation ENUM('CA_LAM', 'CA_CONVENTION', 'CA_ST', 'ENTREES_SUPP', 'AUTRE_SORTIE', 'DEPENSE_VEHICULE', 'TRANSFERT_PROFITABILITE') NOT NULL DEFAULT 'AUTRE_SORTIE',
         montant DECIMAL(15,2) NOT NULL,
         designation VARCHAR(255) NOT NULL,
         est_paye TINYINT(1) NOT NULL DEFAULT 1
@@ -498,7 +498,7 @@ class SchemaInitializerMixin:
 
                 # Auto-migration check for Mouvement_Coffre ENUM update and est_paye column
                 try:
-                    cursor.execute("ALTER TABLE Mouvement_Coffre MODIFY COLUMN categorie_operation ENUM('CA_LAM', 'CA_CONVENTION', 'CA_ST', 'ENTREES_SUPP', 'AUTRE_SORTIE', 'DEPENSE_VEHICULE') NOT NULL DEFAULT 'AUTRE_SORTIE'")
+                    cursor.execute("ALTER TABLE Mouvement_Coffre MODIFY COLUMN categorie_operation ENUM('CA_LAM', 'CA_CONVENTION', 'CA_ST', 'ENTREES_SUPP', 'AUTRE_SORTIE', 'DEPENSE_VEHICULE', 'TRANSFERT_PROFITABILITE') NOT NULL DEFAULT 'AUTRE_SORTIE'")
                 except mysql.connector.Error as err:
                     logging.warning(f"Migration check warning for Mouvement_Coffre ENUM: {err}")
 
