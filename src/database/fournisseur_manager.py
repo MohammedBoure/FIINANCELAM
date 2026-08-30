@@ -3,68 +3,70 @@ class FournisseurManager:
         self.db = db_instance
 
     def get_fournisseurs_state(self, category_name=None, month=None, year=None):
-        cat_filter_purchase = ""
-        cat_filter_payment = ""
-        params = []
+        cat_filter_d = ""
+        cat_filter_d2 = ""
+        cat_params_d = []
+        cat_params_d2 = []
         
         if category_name:
-            cat_filter_purchase = "AND d.id_categorie = (SELECT id_categorie FROM Categories_Depenses WHERE nom_categorie = %s)"
-            cat_filter_payment = "AND d2.id_categorie = (SELECT id_categorie FROM Categories_Depenses WHERE nom_categorie = %s)"
+            cat_id = self.ensure_category_exists(category_name)
+            cat_filter_d = "AND d.id_categorie = %s"
+            cat_filter_d2 = "AND d2.id_categorie = %s"
+            cat_params_d = [cat_id]
+            cat_params_d2 = [cat_id]
 
         if month and year:
             query = f"""
                 SELECT 
                     f.id_fournisseur,
                     f.nom_fournisseur,
-                    IFNULL((
-                        SELECT SUM(d.montant_total) 
-                        FROM Depenses_Achats d 
-                        WHERE d.id_fournisseur = f.id_fournisseur 
-                          AND MONTH(d.date_facture) = %s 
-                          AND YEAR(d.date_facture) = %s
-                          {cat_filter_purchase}
-                    ), 0) AS total_commandes,
-                    IFNULL((
-                        SELECT SUM(p.montant_verse) 
-                        FROM Paiements_Fournisseurs p 
-                        JOIN Depenses_Achats d2 ON p.id_depense = d2.id_depense 
-                        WHERE d2.id_fournisseur = f.id_fournisseur 
-                          AND MONTH(p.date_paiement) = %s 
-                          AND YEAR(p.date_paiement) = %s
-                          {cat_filter_payment}
-                    ), 0) AS total_paye
+                    IFNULL(cmd.total_cmd, 0) AS total_commandes,
+                    IFNULL(pay.total_pay, 0) AS total_paye
                 FROM Fournisseurs f
+                LEFT JOIN (
+                    SELECT d.id_fournisseur, SUM(d.montant_total) AS total_cmd
+                    FROM Depenses_Achats d
+                    WHERE MONTH(d.date_facture) = %s AND YEAR(d.date_facture) = %s
+                      {cat_filter_d}
+                    GROUP BY d.id_fournisseur
+                ) cmd ON f.id_fournisseur = cmd.id_fournisseur
+                LEFT JOIN (
+                    SELECT d2.id_fournisseur, SUM(p.montant_verse) AS total_pay
+                    FROM Paiements_Fournisseurs p
+                    JOIN Depenses_Achats d2 ON p.id_depense = d2.id_depense
+                    WHERE MONTH(p.date_paiement) = %s AND YEAR(p.date_paiement) = %s
+                      {cat_filter_d2}
+                    GROUP BY d2.id_fournisseur
+                ) pay ON f.id_fournisseur = pay.id_fournisseur
                 WHERE f.inclus_etat = 1
+                ORDER BY f.nom_fournisseur ASC
             """
-            if category_name:
-                params = [month, year, category_name, month, year, category_name]
-            else:
-                params = [month, year, month, year]
+            params = [month, year] + cat_params_d + [month, year] + cat_params_d2
         else:
             query = f"""
                 SELECT 
                     f.id_fournisseur,
                     f.nom_fournisseur,
-                    IFNULL((
-                        SELECT SUM(d.montant_total) 
-                        FROM Depenses_Achats d 
-                        WHERE d.id_fournisseur = f.id_fournisseur
-                          {cat_filter_purchase}
-                    ), 0) + f.solde_initial AS total_commandes,
-                    IFNULL((
-                        SELECT SUM(p.montant_verse) 
-                        FROM Paiements_Fournisseurs p 
-                        JOIN Depenses_Achats d2 ON p.id_depense = d2.id_depense 
-                        WHERE d2.id_fournisseur = f.id_fournisseur
-                          {cat_filter_payment}
-                    ), 0) AS total_paye
+                    IFNULL(cmd.total_cmd, 0) + IFNULL(f.solde_initial, 0) AS total_commandes,
+                    IFNULL(pay.total_pay, 0) AS total_paye
                 FROM Fournisseurs f
+                LEFT JOIN (
+                    SELECT d.id_fournisseur, SUM(d.montant_total) AS total_cmd
+                    FROM Depenses_Achats d
+                    WHERE 1=1 {cat_filter_d}
+                    GROUP BY d.id_fournisseur
+                ) cmd ON f.id_fournisseur = cmd.id_fournisseur
+                LEFT JOIN (
+                    SELECT d2.id_fournisseur, SUM(p.montant_verse) AS total_pay
+                    FROM Paiements_Fournisseurs p
+                    JOIN Depenses_Achats d2 ON p.id_depense = d2.id_depense
+                    WHERE 1=1 {cat_filter_d2}
+                    GROUP BY d2.id_fournisseur
+                ) pay ON f.id_fournisseur = pay.id_fournisseur
                 WHERE f.inclus_etat = 1
+                ORDER BY f.nom_fournisseur ASC
             """
-            if category_name:
-                params = [category_name, category_name]
-            else:
-                params = []
+            params = cat_params_d + cat_params_d2
 
         data = self.db.fetch_all(query, tuple(params) if params else None)
         for row in data:

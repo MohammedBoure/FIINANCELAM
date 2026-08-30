@@ -5,7 +5,6 @@ class FournisseursView(QWidget):
     def __init__(self):
         super().__init__()
         self.setup_ui()
-        self.on_filter_changed()
         
     def setup_ui(self):
         layout = QVBoxLayout(self)

@@ -18,17 +18,19 @@ from .profitabilite_tab import ProfitabiliteTab
 _sentinel = object()
 
 
-class SupplierDetailTab(QWidget):
-    def __init__(self, id_fournisseur, nom_fournisseur, parent_tab):
+class SupplierDetailWidget(QWidget):
+    def __init__(self, parent_tab):
         super().__init__()
-        self.id_fournisseur = id_fournisseur
-        self.nom_fournisseur = nom_fournisseur
         self.parent_tab = parent_tab
+        self.id_fournisseur = None
+        self.nom_fournisseur = None
         self.loaded_filter = None
         self.setup_ui()
 
-    def ensure_loaded(self, month, year):
-        if self.loaded_filter != (month, year):
+    def set_supplier(self, id_fournisseur, nom_fournisseur, month=None, year=None, force=False):
+        if self.id_fournisseur != id_fournisseur or self.loaded_filter != (month, year) or force:
+            self.id_fournisseur = id_fournisseur
+            self.nom_fournisseur = nom_fournisseur
             self.load_data(month, year)
             self.loaded_filter = (month, year)
 
@@ -171,6 +173,13 @@ class SupplierDetailTab(QWidget):
         self.tbl_cons.doubleClicked.connect(lambda: self.edit_row(self.tbl_cons))
 
     def load_data(self, month=None, year=None):
+        if not self.id_fournisseur:
+            self.tbl_equip.setRowCount(0)
+            self.tbl_equip_total.clear()
+            self.tbl_cons.setRowCount(0)
+            self.tbl_cons_total.clear()
+            return
+
         # 1. Load Equipements
         equip_data = data_manager.fournisseurs.get_supplier_ledger(self.id_fournisseur, "EQUIPEMENTS", month, year)
         self.populate_table(self.tbl_equip, self.tbl_equip_total, equip_data, is_consommables=False)
@@ -274,6 +283,9 @@ class SupplierDetailTab(QWidget):
             total_table.setItem(0, 4, item_tot_reste_val)
 
     def add_purchase(self, category_name):
+        if not self.id_fournisseur:
+            QMessageBox.warning(self, "Attention", "Veuillez d'abord sélectionner un fournisseur.")
+            return
         from ui.fournisseurs.dialogs import DepenseFournisseurDialog
         dlg = DepenseFournisseurDialog(self, id_fournisseur=self.id_fournisseur, category_name=category_name)
         if dlg.exec():
@@ -281,6 +293,9 @@ class SupplierDetailTab(QWidget):
             self.parent_tab.load_data()
 
     def add_payment(self, table):
+        if not self.id_fournisseur:
+            QMessageBox.warning(self, "Attention", "Veuillez d'abord sélectionner un fournisseur.")
+            return
         row = table.currentRow()
         id_depense = None
         if row >= 0:
@@ -359,8 +374,8 @@ class EtatFournisseursTab(QWidget):
         super().__init__(parent)
         self.month = None
         self.year = None
-        self.supplier_ledgers = {}
         self.setup_ui()
+        self.on_filter_changed()
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
@@ -396,9 +411,8 @@ class EtatFournisseursTab(QWidget):
         self.list_suppliers.currentItemChanged.connect(self.on_detail_supplier_changed)
         lay_sidebar.addWidget(self.list_suppliers)
 
-        # Right side Stacked Widget for ledger views
+        # Right side Stacked Widget for ledger view (Single reusable widget)
         self.stack_ledgers = QStackedWidget()
-        # Empty placeholder widget for when no supplier is selected
         placeholder = QWidget()
         lay_placeholder = QVBoxLayout(placeholder)
         lbl_placeholder = QLabel("Veuillez sélectionner un fournisseur dans la liste pour afficher sa fiche.")
@@ -406,6 +420,9 @@ class EtatFournisseursTab(QWidget):
         lbl_placeholder.setStyleSheet("color: #7f8c8d; font-size: 13px; font-style: italic;")
         lay_placeholder.addWidget(lbl_placeholder)
         self.stack_ledgers.addWidget(placeholder)
+
+        self.detail_widget = SupplierDetailWidget(self)
+        self.stack_ledgers.addWidget(self.detail_widget)
 
         lay_details.addWidget(sidebar)
         lay_details.addWidget(self.stack_ledgers, stretch=1)
@@ -682,12 +699,9 @@ class EtatFournisseursTab(QWidget):
             return
             
         id_f = current.data(Qt.UserRole)
-        if id_f in self.supplier_ledgers:
-            widget = self.supplier_ledgers[id_f]
-            widget.ensure_loaded(self.month, self.year)
-            self.stack_ledgers.setCurrentWidget(widget)
-        else:
-            self.stack_ledgers.setCurrentIndex(0)
+        name_f = current.text()
+        self.detail_widget.set_supplier(id_f, name_f, self.month, self.year)
+        self.stack_ledgers.setCurrentWidget(self.detail_widget)
 
     def create_total_tab(self, has_toolbar=False):
         tab_widget = QWidget()
@@ -747,26 +761,19 @@ class EtatFournisseursTab(QWidget):
 
         suppliers = data_manager.fournisseurs.get_fournisseurs_list()
 
-        # Clear QListWidget and QStackedWidget
+        # Update QListWidget efficiently
+        self.list_suppliers.blockSignals(True)
         self.list_suppliers.clear()
-        while self.stack_ledgers.count() > 1:
-            widget = self.stack_ledgers.widget(1)
-            self.stack_ledgers.removeWidget(widget)
-            widget.deleteLater()
-
-        self.supplier_ledgers = {}
-
+        selected_item_to_set = None
         for supplier in suppliers:
             id_f = supplier['id_fournisseur']
             name_f = supplier['nom_fournisseur']
-            
             item = QListWidgetItem(name_f)
             item.setData(Qt.UserRole, id_f)
             self.list_suppliers.addItem(item)
-            
-            ledger_tab = SupplierDetailTab(id_f, name_f, self)
-            self.stack_ledgers.addWidget(ledger_tab)
-            self.supplier_ledgers[id_f] = ledger_tab
+            if prev_selected_id is not None and id_f == prev_selected_id:
+                selected_item_to_set = item
+        self.list_suppliers.blockSignals(False)
 
         # 1. Populate general totals
         data_gen = data_manager.fournisseurs.get_fournisseurs_state(None, m, y)
@@ -780,23 +787,21 @@ class EtatFournisseursTab(QWidget):
         data_cons = data_manager.fournisseurs.get_fournisseurs_state("CONSOMMABLES", m, y)
         self.populate_total_table(self.tbl_fournisseurs_cons, self.tbl_total_cons, data_cons)
 
-        # 4. Lazy load detailed data on-demand only for the active selected supplier
-        if prev_selected_id is not None:
-            for i in range(self.list_suppliers.count()):
-                item = self.list_suppliers.item(i)
-                if item.data(Qt.UserRole) == prev_selected_id:
-                    self.list_suppliers.setCurrentItem(item)
-                    if prev_selected_id in self.supplier_ledgers:
-                        self.supplier_ledgers[prev_selected_id].ensure_loaded(m, y)
-                    break
+        # 4. Update the single detail widget
+        if selected_item_to_set:
+            self.list_suppliers.setCurrentItem(selected_item_to_set)
+        elif self.list_suppliers.count() > 0:
+            self.list_suppliers.setCurrentRow(0)
         else:
-            if self.list_suppliers.count() > 0:
-                self.list_suppliers.setCurrentRow(0)
-                first_item = self.list_suppliers.item(0)
-                if first_item:
-                    id_f = first_item.data(Qt.UserRole)
-                    if id_f in self.supplier_ledgers:
-                        self.supplier_ledgers[id_f].ensure_loaded(m, y)
+            self.stack_ledgers.setCurrentIndex(0)
+
+        # Force refresh data of current supplier
+        cur = self.list_suppliers.currentItem()
+        if cur:
+            self.detail_widget.set_supplier(cur.data(Qt.UserRole), cur.text(), m, y, force=True)
+            self.stack_ledgers.setCurrentWidget(self.detail_widget)
+        else:
+            self.stack_ledgers.setCurrentIndex(0)
 
         # Restore active tab
         if active_index >= 0 and active_index < self.stack_pages.count():
