@@ -266,3 +266,117 @@ class MouvementCoffreDialog(BaseDialog):
         else:
             QMessageBox.critical(self, "Erreur", "Erreur lors de l'enregistrement.")
 
+
+class MouvementProfitabiliteDialog(BaseDialog):
+    MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", 
+              "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
+
+    def __init__(self, parent=None, record=None, default_source_month=None, default_source_year=None):
+        super().__init__("Modifier Mouvement Profitabilité" if record else "Nouveau Mouvement Profitabilité", parent)
+        self.record = record
+        
+        current_date = QDate.currentDate()
+        self.source_month = default_source_month or (record.get('source_mois') if record else current_date.month())
+        self.source_year = default_source_year or (record.get('source_annee') if record else current_date.year())
+
+        # Source Month Info (Read-only display)
+        src_m_name = self.MONTHS[self.source_month - 1] if 1 <= self.source_month <= 12 else str(self.source_month)
+        self.txt_source_info = QLineEdit(f"{src_m_name} {self.source_year}")
+        self.txt_source_info.setReadOnly(True)
+        self.txt_source_info.setStyleSheet("background-color: #f5f5f5; font-weight: bold; color: #37474f;")
+
+        # Destination Month
+        self.cb_dest_month = QComboBox()
+        self.cb_dest_month.addItems(self.MONTHS)
+        
+        # Default destination: previous month or next month
+        default_dest_month = (self.source_month - 2) % 12 + 1  # Previous month
+        if record and record.get('dest_mois'):
+            default_dest_month = int(record['dest_mois'])
+        self.cb_dest_month.setCurrentIndex(default_dest_month - 1)
+
+        # Destination Year
+        self.cb_dest_year = QComboBox()
+        current_year = current_date.year()
+        self.cb_dest_year.addItems([str(y) for y in range(current_year - 2, current_year + 6)])
+        default_dest_year = self.source_year
+        if record and record.get('dest_annee'):
+            default_dest_year = int(record['dest_annee'])
+        self.cb_dest_year.setCurrentText(str(default_dest_year))
+
+        # Amount
+        self.val_montant = QDoubleSpinBox()
+        self.val_montant.setMaximum(999999999.0)
+        self.val_montant.setDecimals(2)
+        self.val_montant.setSuffix(" DA")
+        if record and record.get('amount') is not None:
+            self.val_montant.setValue(float(record['amount']))
+
+        # Designation
+        self.txt_designation = QLineEdit()
+        self._manual_designation = False
+
+        self.form_layout.addRow("Mois Source (Sortie):", self.txt_source_info)
+        self.form_layout.addRow("Mois Cible (Entrée):", self.cb_dest_month)
+        self.form_layout.addRow("Année Cible:", self.cb_dest_year)
+        self.form_layout.addRow("Montant (Sortie):", self.val_montant)
+        self.form_layout.addRow("Désignation / Note:", self.txt_designation)
+
+        self.cb_dest_month.currentIndexChanged.connect(self._auto_update_designation)
+        self.cb_dest_year.currentTextChanged.connect(self._auto_update_designation)
+        self.txt_designation.textEdited.connect(self._on_designation_edited)
+
+        if record:
+            self.txt_designation.setText(record.get('designation', ''))
+            self._manual_designation = True
+        else:
+            self._auto_update_designation()
+
+    def _auto_update_designation(self):
+        if not self._manual_designation:
+            dest_m = self.cb_dest_month.currentText().upper()
+            dest_y = self.cb_dest_year.currentText()
+            self.txt_designation.setText(f"MOUVEMENT PROFITABILITÉ - DÉCALÉ VERS MOIS DE {dest_m} {dest_y}")
+
+    def _on_designation_edited(self, text):
+        self._manual_designation = bool(text.strip())
+
+    def save_data(self):
+        dest_month = self.cb_dest_month.currentIndex() + 1
+        dest_year = int(self.cb_dest_year.currentText())
+        amount = self.val_montant.value()
+        designation = self.txt_designation.text().strip()
+
+        if self.source_month == dest_month and self.source_year == dest_year:
+            QMessageBox.warning(self, "Attention", "Le mois source et le mois de destination doivent être différents.")
+            return
+
+        if amount <= 0:
+            QMessageBox.warning(self, "Attention", "Le montant doit être supérieur à zéro.")
+            return
+
+        if not designation:
+            QMessageBox.warning(self, "Attention", "La désignation est requise.")
+            return
+
+        try:
+            if self.record:
+                success = data_manager.profitability.update_transfer(
+                    self.record['id_movement'], dest_month, dest_year,
+                    amount, designation
+                )
+            else:
+                success, _ = data_manager.profitability.add_transfer(
+                    self.source_month, self.source_year,
+                    dest_month, dest_year,
+                    amount, designation
+                )
+
+            if success:
+                self.accept()
+            else:
+                QMessageBox.critical(self, "Erreur", "Erreur lors de l'enregistrement du mouvement.")
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", f"Erreur: {str(e)}")
+
+

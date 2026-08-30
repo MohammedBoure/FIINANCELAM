@@ -1,13 +1,17 @@
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, 
     QTableWidget, QTableWidgetItem, QHeaderView, QPushButton,
-    QLabel, QComboBox, QGroupBox, QTabWidget, QFormLayout, QAbstractItemView
+    QLabel, QComboBox, QGroupBox, QTabWidget, QFormLayout, QAbstractItemView,
+    QMessageBox, QScrollArea, QFrame
 )
 from PySide6.QtCore import Qt, QDate
 from PySide6.QtGui import QFont, QColor
 from database import data_manager
 from ui.table_helper import make_table_editable
-from ui.caisse.dialogs import MouvementCaisseDialog, MouvementCoffreDialog, DepenseCaisseDialog
+from ui.caisse.dialogs import (
+    MouvementCaisseDialog, MouvementCoffreDialog, DepenseCaisseDialog,
+    MouvementProfitabiliteDialog
+)
 
 class CaisseCoffreTab(QWidget):
     def __init__(self, parent=None):
@@ -87,21 +91,30 @@ class CaisseCoffreTab(QWidget):
         
         # 2. Tab: RÉSUMÉ COFFRE
         tab_resume = QWidget()
-        resume_layout = QVBoxLayout(tab_resume)
+        resume_layout = QHBoxLayout(tab_resume)
+        resume_layout.setContentsMargins(10, 10, 10, 10)
+        resume_layout.setSpacing(15)
+        
+        # --- Left Panel: Coffre & Profitability Summaries ---
+        left_panel = QWidget()
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(10)
         
         form_group = QGroupBox("MOUVEMENT COFFRE (RÉSUMÉ)")
         form_group.setStyleSheet(
-            "QGroupBox { font-weight: bold; font-size: 14px; border: 1px solid #cfd8dc; border-bottom: none; border-top-left-radius: 8px; border-top-right-radius: 8px; border-bottom-left-radius: 0px; border-bottom-right-radius: 0px; }"
+            "QGroupBox { font-weight: bold; font-size: 13px; border: 1px solid #cfd8dc; border-radius: 8px; margin-top: 6px; padding-top: 10px; background-color: #ffffff; }"
+            "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px 0 5px; color: #007572; }"
         )
         form_layout = QFormLayout(form_group)
         form_layout.setLabelAlignment(Qt.AlignRight)
         
         self.lbl_coffre_total_tous_mois = QLabel("0.00")
-        self.lbl_coffre_total_tous_mois.setFont(QFont("Arial", 18, QFont.Bold))
-        self.lbl_coffre_total_tous_mois.setStyleSheet("color: #2e7d32; background-color: #e8f5e9; padding: 5px; border-radius: 5px;")
+        self.lbl_coffre_total_tous_mois.setFont(QFont("Arial", 15, QFont.Bold))
+        self.lbl_coffre_total_tous_mois.setStyleSheet("color: #2e7d32; background-color: #e8f5e9; padding: 4px; border-radius: 4px;")
         
         self.lbl_coffre_net = QLabel("0.00")
-        self.lbl_coffre_net.setFont(QFont("Arial", 16, QFont.Bold))
+        self.lbl_coffre_net.setFont(QFont("Arial", 14, QFont.Bold))
         self.lbl_coffre_net.setStyleSheet("color: #d32f2f;")
         
         self.lbl_ca_lam = QLabel("0.00")
@@ -109,42 +122,152 @@ class CaisseCoffreTab(QWidget):
         self.lbl_ca_st = QLabel("0.00")
         self.lbl_ca_supp = QLabel("0.00")
         self.lbl_ca_globale = QLabel("0.00")
-        self.lbl_ca_globale.setFont(QFont("Arial", 14, QFont.Bold))
+        self.lbl_ca_globale.setFont(QFont("Arial", 13, QFont.Bold))
         self.lbl_ca_globale.setStyleSheet("color: #1976d2;")
         
-        form_layout.addRow(QLabel("<h3 style='margin:0; color:#2e7d32;'>Coffre Stratégique<br><small style='font-size:12px;font-weight:normal;color:#000;'>(Mois sélectionné)</small>:</h3>"), self.lbl_coffre_total_tous_mois)
-        form_layout.addRow(QLabel("<b>Coffre Net Réel (Filtre):</b>"), self.lbl_coffre_net)
+        form_layout.addRow(QLabel("<b style='color:#2e7d32;'>Coffre Stratégique:</b>"), self.lbl_coffre_total_tous_mois)
+        form_layout.addRow(QLabel("<b>Coffre Net Réel:</b>"), self.lbl_coffre_net)
         form_layout.addRow(QLabel(""), QLabel("")) # Spacer
         form_layout.addRow("Chiffre d'affaire LAM:", self.lbl_ca_lam)
         form_layout.addRow("Chiffre d'affaire Convention:", self.lbl_ca_conv)
         form_layout.addRow("Chiffre d'affaire ST:", self.lbl_ca_st)
-        form_layout.addRow("Chiffre d'Affaire Entrées Supplémentaires:", self.lbl_ca_supp)
-        form_layout.addRow(QLabel("<b>Chiffre D'affaire Globale:</b>"), self.lbl_ca_globale)
+        form_layout.addRow("Chiffre d'Affaire Entrées Supp.:", self.lbl_ca_supp)
+        form_layout.addRow(QLabel("<b>Chiffre D'affaire Global:</b>"), self.lbl_ca_globale)
+        
+        left_layout.addWidget(form_group)
+        
+        prof_group = QGroupBox("CALCUL PROFITABILITÉ")
+        prof_group.setStyleSheet(
+            "QGroupBox { font-weight: bold; font-size: 13px; border: 1px solid #cfd8dc; border-radius: 8px; margin-top: 6px; padding-top: 10px; background-color: #ffffff; }"
+            "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px 0 5px; color: #37474f; }"
+        )
+        prof_layout = QFormLayout(prof_group)
+        prof_layout.setLabelAlignment(Qt.AlignRight)
         
         self.lbl_prof_paie = QLabel("0.00")
         self.lbl_prof_dep = QLabel("0.00")
-        
         self.lbl_prof_costs = QLabel("0.00")
-        self.lbl_prof_costs.setFont(QFont("Arial", 12, QFont.Bold))
+        self.lbl_prof_costs.setFont(QFont("Arial", 11, QFont.Bold))
         self.lbl_prof_costs.setStyleSheet("color: #c62828;")
         
         self.lbl_prof_val = QLabel("0.00")
-        self.lbl_prof_val.setFont(QFont("Arial", 14, QFont.Bold))
+        self.lbl_prof_val.setFont(QFont("Arial", 13, QFont.Bold))
         
         self.lbl_prof_pct = QLabel("0.00 %")
-        self.lbl_prof_pct.setFont(QFont("Arial", 14, QFont.Bold))
+        self.lbl_prof_pct.setFont(QFont("Arial", 13, QFont.Bold))
 
-        form_layout.addRow(QLabel(""), QLabel("")) # Spacer
-        form_layout.addRow(QLabel("<h3 style='margin:0; color:#37474f;'>--- PROFITABILITÉ ---</h3>"), QLabel(""))
-        form_layout.addRow("Paie (Estimation):", self.lbl_prof_paie)
-        form_layout.addRow("Dépenses Interne:", self.lbl_prof_dep)
-        form_layout.addRow(QLabel("<b>Total (Fournisseurs + Dépenses + Paie):</b>"), self.lbl_prof_costs)
-        form_layout.addRow(QLabel("<b>Profitabilité Nette:</b>"), self.lbl_prof_val)
-        form_layout.addRow(QLabel("<b>Marge (%):</b>"), self.lbl_prof_pct)
+        prof_layout.addRow("Paie (Estimation):", self.lbl_prof_paie)
+        prof_layout.addRow("Dépenses Interne:", self.lbl_prof_dep)
+        prof_layout.addRow(QLabel("<b>Total Charges:</b>"), self.lbl_prof_costs)
+        prof_layout.addRow(QLabel("<b>Profitabilité Nette:</b>"), self.lbl_prof_val)
+        prof_layout.addRow(QLabel("<b>Marge (%):</b>"), self.lbl_prof_pct)
         
-        resume_layout.addWidget(form_group)
+        left_layout.addWidget(prof_group)
+        left_layout.addStretch()
         
-        resume_layout.addStretch()
+        resume_layout.addWidget(left_panel, stretch=4)
+        
+        # --- Right Panel: Profitability Movement Tables ---
+        right_panel = QWidget()
+        right_layout = QVBoxLayout(right_panel)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(8)
+        
+        # Action Toolbar
+        prof_tb_layout = QHBoxLayout()
+        self.btn_add_prof_mvt = QPushButton("➕ Transférer Profitabilité")
+        self.btn_add_prof_mvt.setCursor(Qt.PointingHandCursor)
+        self.btn_add_prof_mvt.setStyleSheet("""
+            QPushButton {
+                background-color: #007572;
+                color: white;
+                font-weight: bold;
+                padding: 6px 14px;
+                border-radius: 4px;
+                font-size: 12px;
+            }
+            QPushButton:hover { background-color: #005a58; }
+        """)
+        self.btn_add_prof_mvt.clicked.connect(self.add_prof_mvt)
+        
+        self.btn_edit_prof_mvt = QPushButton("✏️ Modifier")
+        self.btn_edit_prof_mvt.setCursor(Qt.PointingHandCursor)
+        self.btn_edit_prof_mvt.setStyleSheet("""
+            QPushButton {
+                background-color: #e0f2f1;
+                color: #007572;
+                font-weight: bold;
+                padding: 6px 12px;
+                border: 1px solid #80cbc4;
+                border-radius: 4px;
+                font-size: 12px;
+            }
+            QPushButton:hover { background-color: #b2dfdb; }
+        """)
+        self.btn_edit_prof_mvt.clicked.connect(self.edit_prof_mvt)
+
+        self.btn_del_prof_mvt = QPushButton("🗑️ Supprimer")
+        self.btn_del_prof_mvt.setCursor(Qt.PointingHandCursor)
+        self.btn_del_prof_mvt.setStyleSheet("""
+            QPushButton {
+                background-color: #ffebee;
+                color: #c62828;
+                font-weight: bold;
+                padding: 6px 12px;
+                border: 1px solid #ffcdd2;
+                border-radius: 4px;
+                font-size: 12px;
+            }
+            QPushButton:hover { background-color: #ffcdd2; }
+        """)
+        self.btn_del_prof_mvt.clicked.connect(self.delete_prof_mvt)
+
+        prof_tb_layout.addWidget(self.btn_add_prof_mvt)
+        prof_tb_layout.addWidget(self.btn_edit_prof_mvt)
+        prof_tb_layout.addWidget(self.btn_del_prof_mvt)
+        prof_tb_layout.addStretch()
+        right_layout.addLayout(prof_tb_layout)
+
+        # 1. Top Table: Profitabilité réel
+        self.tbl_profitabilite_reel = QTableWidget()
+        self.tbl_profitabilite_reel.setColumnCount(2)
+        self.tbl_profitabilite_reel.horizontalHeader().setVisible(False)
+        self.tbl_profitabilite_reel.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tbl_profitabilite_reel.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.tbl_profitabilite_reel.verticalHeader().setVisible(False)
+        self.tbl_profitabilite_reel.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tbl_profitabilite_reel.setSelectionMode(QAbstractItemView.NoSelection)
+        self.tbl_profitabilite_reel.setStyleSheet("""
+            QTableWidget {
+                border: 1px solid #80284e;
+                gridline-color: #d1c4e9;
+                background-color: #ffffff;
+                border-radius: 4px;
+            }
+        """)
+        right_layout.addWidget(self.tbl_profitabilite_reel)
+
+        # 2. Bottom Table: MOUVEMENT PROFITABILITÉ
+        self.tbl_mouvement_prof = QTableWidget()
+        self.tbl_mouvement_prof.setColumnCount(2)
+        self.tbl_mouvement_prof.horizontalHeader().setVisible(False)
+        self.tbl_mouvement_prof.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tbl_mouvement_prof.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.tbl_mouvement_prof.verticalHeader().setVisible(False)
+        self.tbl_mouvement_prof.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tbl_mouvement_prof.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tbl_mouvement_prof.setStyleSheet("""
+            QTableWidget {
+                border: 1px solid #00acc1;
+                gridline-color: #b2ebf2;
+                background-color: #ffffff;
+                border-radius: 4px;
+            }
+        """)
+        self.tbl_mouvement_prof.cellDoubleClicked.connect(self.on_mouvement_prof_double_clicked)
+        right_layout.addWidget(self.tbl_mouvement_prof)
+
+        resume_layout.addWidget(right_panel, stretch=6)
         
         self.sub_tabs.addTab(tab_resume, "RÉSUMÉ COFFRE")
         
@@ -268,6 +391,62 @@ class CaisseCoffreTab(QWidget):
         dlg = DepenseCaisseDialog(self)
         if dlg.exec():
             self.load_data()
+
+    def add_prof_mvt(self):
+        month, year = self.get_filter_dates()
+        if not month or not year:
+            QMessageBox.warning(self, "Attention", "Veuillez sélectionner un mois et une année spécifiques.")
+            return
+        dlg = MouvementProfitabiliteDialog(self, default_source_month=month, default_source_year=year)
+        if dlg.exec():
+            self.load_data()
+
+    def edit_prof_mvt(self):
+        selected_row = self.tbl_mouvement_prof.currentRow()
+        if selected_row < 0:
+            QMessageBox.information(self, "Information", "Veuillez sélectionner un mouvement à modifier.")
+            return
+        item_0 = self.tbl_mouvement_prof.item(selected_row, 0)
+        if not item_0:
+            return
+        record = item_0.data(Qt.UserRole)
+        if not record or not isinstance(record, dict) or 'id_movement' not in record:
+            QMessageBox.information(self, "Information", "Cette ligne ne correspond pas à un mouvement modifiable.")
+            return
+        dlg = MouvementProfitabiliteDialog(self, record=record)
+        if dlg.exec():
+            self.load_data()
+
+    def delete_prof_mvt(self):
+        selected_row = self.tbl_mouvement_prof.currentRow()
+        if selected_row < 0:
+            QMessageBox.information(self, "Information", "Veuillez sélectionner un mouvement à supprimer.")
+            return
+        item_0 = self.tbl_mouvement_prof.item(selected_row, 0)
+        if not item_0:
+            return
+        record = item_0.data(Qt.UserRole)
+        if not record or not isinstance(record, dict) or 'id_movement' not in record:
+            QMessageBox.information(self, "Information", "Cette ligne ne correspond pas à un mouvement supprimable.")
+            return
+        
+        reply = QMessageBox.question(
+            self, "Confirmation",
+            f"Voulez-vous vraiment supprimer ce mouvement de profitabilité ({record.get('designation', '')}) ?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply == QMessageBox.Yes:
+            if data_manager.profitability.delete_transfer(record['id_movement']):
+                self.load_data()
+            else:
+                QMessageBox.critical(self, "Erreur", "Impossible de supprimer ce mouvement.")
+
+    def on_mouvement_prof_double_clicked(self, row, col):
+        item_0 = self.tbl_mouvement_prof.item(row, 0)
+        if item_0:
+            record = item_0.data(Qt.UserRole)
+            if record and isinstance(record, dict) and 'id_movement' in record:
+                self.edit_prof_mvt()
 
     def load_data(self):
         month, year = self.get_filter_dates()
@@ -424,16 +603,175 @@ class CaisseCoffreTab(QWidget):
         
         # 5. Load Profitabilite in Resume tab
         prof_summary = data_manager.fournisseurs.get_profitability_summary(month, year)
+        base_profit = float(prof_summary.get('profitability', 0.0))
+        ca_total = float(prof_summary.get('chiffre_affaire', 0.0))
+
         self.lbl_prof_paie.setText(f"{prof_summary['total_paie']:,.2f}")
         self.lbl_prof_dep.setText(f"{prof_summary['total_dep_int']:,.2f}")
         self.lbl_prof_costs.setText(f"{prof_summary['total_costs']:,.2f}")
         
-        prof_color = "#2e7d32" if prof_summary['profitability'] >= 0 else "#c62828"
-        self.lbl_prof_val.setText(f"{prof_summary['profitability']:,.2f}")
+        prof_color = "#2e7d32" if base_profit >= 0 else "#c62828"
+        self.lbl_prof_val.setText(f"{base_profit:,.2f}")
         self.lbl_prof_val.setStyleSheet(f"color: {prof_color};")
         
         self.lbl_prof_pct.setText(f"{prof_summary['profitability_pct']:.2f} %")
         self.lbl_prof_pct.setStyleSheet(f"color: {prof_color};")
+
+        # 6. Load Profitability Movements (Inflows & Outflows)
+        inflows = data_manager.profitability.get_inflow_movements(month, year)
+        outflows = data_manager.profitability.get_outflow_movements(month, year)
+        
+        total_inflows = sum(float(m['amount']) for m in inflows)
+        profitabilite_reel = base_profit + total_inflows
+        total_outflows = sum(float(m['amount']) for m in outflows)
+        reste_profit = profitabilite_reel - total_outflows
+
+        f_hdr = QFont("Arial", 11, QFont.Bold)
+        f_bold = QFont("Arial", 10, QFont.Bold)
+        months_names = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", 
+                        "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
+
+        # --- Populate Top Table: Profitabilité réel ---
+        top_rows = 2 + len(inflows) + (1 if len(inflows) > 0 else 0)
+        self.tbl_profitabilite_reel.setRowCount(top_rows)
+        self.tbl_profitabilite_reel.setFixedHeight(max(85, top_rows * 32 + 6))
+
+        # Row 0: Header
+        header_item = QTableWidgetItem("Profitabilité réel")
+        header_item.setFont(f_hdr)
+        header_item.setTextAlignment(Qt.AlignCenter)
+        header_item.setBackground(QColor("#80284e"))
+        header_item.setForeground(QColor("#ffffff"))
+        self.tbl_profitabilite_reel.setItem(0, 0, header_item)
+        header_item_r = QTableWidgetItem("")
+        header_item_r.setBackground(QColor("#80284e"))
+        self.tbl_profitabilite_reel.setItem(0, 1, header_item_r)
+        self.tbl_profitabilite_reel.setSpan(0, 0, 1, 2)
+
+        # Row 1: Profitabilité (Base)
+        it_lbl = QTableWidgetItem("Profitabilité")
+        it_lbl.setFont(f_bold)
+        it_lbl.setBackground(QColor("#fce4ec"))
+        it_lbl.setForeground(QColor("#000000"))
+        self.tbl_profitabilite_reel.setItem(1, 0, it_lbl)
+
+        val_str = f"{base_profit:,.2f}" if base_profit != 0 else "-"
+        it_val = QTableWidgetItem(val_str)
+        it_val.setFont(f_bold)
+        it_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        it_val.setBackground(QColor("#fce4ec"))
+        it_val.setForeground(QColor("#000000"))
+        self.tbl_profitabilite_reel.setItem(1, 1, it_val)
+
+        # Inflow rows
+        cur_r = 2
+        for inf in inflows:
+            src_m = inf.get('source_mois', 1)
+            src_y = inf.get('source_annee', '')
+            src_name = months_names[src_m - 1].upper() if 1 <= src_m <= 12 else str(src_m)
+            des = inf.get('designation') or f"MOUVEMENT PROFITABILITÉ - REÇU DE {src_name} {src_y}"
+            
+            it_inf_lbl = QTableWidgetItem(f"📥 {des}")
+            it_inf_lbl.setBackground(QColor("#f8bbd0"))
+            self.tbl_profitabilite_reel.setItem(cur_r, 0, it_inf_lbl)
+            
+            it_inf_val = QTableWidgetItem(f"{float(inf['amount']):,.2f}")
+            it_inf_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            it_inf_val.setBackground(QColor("#f8bbd0"))
+            it_inf_val.setFont(f_bold)
+            self.tbl_profitabilite_reel.setItem(cur_r, 1, it_inf_val)
+            cur_r += 1
+
+        if inflows:
+            it_tot_lbl = QTableWidgetItem("Total Profitabilité Réel (avec Entrées)")
+            it_tot_lbl.setFont(f_bold)
+            it_tot_lbl.setBackground(QColor("#f48fb1"))
+            self.tbl_profitabilite_reel.setItem(cur_r, 0, it_tot_lbl)
+
+            it_tot_val = QTableWidgetItem(f"{profitabilite_reel:,.2f}")
+            it_tot_val.setFont(f_bold)
+            it_tot_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            it_tot_val.setBackground(QColor("#f48fb1"))
+            self.tbl_profitabilite_reel.setItem(cur_r, 1, it_tot_val)
+
+        # --- Populate Bottom Table: MOUVEMENT PROFITABILITÉ ---
+        outflow_count = len(outflows)
+        blank_rows = max(0, 2 - outflow_count) if outflow_count == 0 else 0
+        bot_rows = 1 + outflow_count + blank_rows + 2  # Header + Outflows/Blanks + Reste + %
+        self.tbl_mouvement_prof.setRowCount(bot_rows)
+        self.tbl_mouvement_prof.setFixedHeight(max(170, bot_rows * 32 + 6))
+
+        # Header Row 0
+        hdr_mvt = QTableWidgetItem("MOUVEMENT PROFITABILITÉ")
+        hdr_mvt.setFont(f_hdr)
+        hdr_mvt.setTextAlignment(Qt.AlignCenter)
+        hdr_mvt.setBackground(QColor("#26c6da"))
+        hdr_mvt.setForeground(QColor("#000000"))
+        self.tbl_mouvement_prof.setItem(0, 0, hdr_mvt)
+        hdr_mvt_r = QTableWidgetItem("")
+        hdr_mvt_r.setBackground(QColor("#26c6da"))
+        self.tbl_mouvement_prof.setItem(0, 1, hdr_mvt_r)
+        self.tbl_mouvement_prof.setSpan(0, 0, 1, 2)
+
+        row_idx = 1
+        for out in outflows:
+            des_item = QTableWidgetItem(str(out.get('designation', '')))
+            des_item.setData(Qt.UserRole, out)
+            self.tbl_mouvement_prof.setItem(row_idx, 0, des_item)
+
+            amt_item = QTableWidgetItem(f"{float(out.get('amount', 0.0)):,.2f}")
+            amt_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            amt_item.setData(Qt.UserRole, out)
+            self.tbl_mouvement_prof.setItem(row_idx, 1, amt_item)
+            row_idx += 1
+
+        for _ in range(blank_rows):
+            it_b1 = QTableWidgetItem("")
+            it_b1.setBackground(QColor("#ffffff"))
+            self.tbl_mouvement_prof.setItem(row_idx, 0, it_b1)
+            it_b2 = QTableWidgetItem("-")
+            it_b2.setTextAlignment(Qt.AlignCenter)
+            it_b2.setBackground(QColor("#ffffff"))
+            self.tbl_mouvement_prof.setItem(row_idx, 1, it_b2)
+            row_idx += 1
+
+        # Summary Row: Reste Profitabilité
+        it_reste_lbl = QTableWidgetItem("Reste Profitabilité")
+        it_reste_lbl.setFont(f_bold)
+        it_reste_lbl.setBackground(QColor("#80deea"))
+        it_reste_lbl.setForeground(QColor("#000000"))
+        self.tbl_mouvement_prof.setItem(row_idx, 0, it_reste_lbl)
+
+        val_reste_str = f"{reste_profit:,.2f}" if reste_profit != 0 else "-"
+        it_reste_val = QTableWidgetItem(val_reste_str)
+        it_reste_val.setFont(f_bold)
+        it_reste_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        it_reste_val.setBackground(QColor("#80deea"))
+        it_reste_val.setForeground(QColor("#000000"))
+        self.tbl_mouvement_prof.setItem(row_idx, 1, it_reste_val)
+        row_idx += 1
+
+        # Summary Row: % Reste Profitabilité / Chiffre d'Affaire
+        it_pct_lbl = QTableWidgetItem("% Reste Profitabilité / Chiffre d'Affaire")
+        it_pct_lbl.setFont(f_bold)
+        it_pct_lbl.setBackground(QColor("#e0f7fa"))
+        it_pct_lbl.setForeground(QColor("#000000"))
+        self.tbl_mouvement_prof.setItem(row_idx, 0, it_pct_lbl)
+
+        if ca_total > 0:
+            pct_val = (reste_profit / ca_total) * 100.0
+            pct_str = f"{pct_val:.2f} %"
+            pct_color = "#2e7d32" if pct_val >= 0 else "#c62828"
+        else:
+            pct_str = "#DIV/0!"
+            pct_color = "#c62828"
+
+        it_pct_val = QTableWidgetItem(pct_str)
+        it_pct_val.setFont(f_bold)
+        it_pct_val.setTextAlignment(Qt.AlignCenter)
+        it_pct_val.setBackground(QColor("#e0f7fa"))
+        it_pct_val.setForeground(QColor(pct_color))
+        self.tbl_mouvement_prof.setItem(row_idx, 1, it_pct_val)
 
     def on_entree_cell_double_clicked(self, row, col):
         if col == 3:  # Toggle Payé column
@@ -446,3 +784,4 @@ class CaisseCoffreTab(QWidget):
             new_val = 0 if current_is_paid else 1
             data_manager.db.update_record("Mouvement_Coffre", "id_transaction", id_transaction, {"est_paye": new_val})
             self.load_data()
+
