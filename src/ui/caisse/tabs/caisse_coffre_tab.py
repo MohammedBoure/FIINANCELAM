@@ -582,17 +582,23 @@ class CaisseCoffreTab(QWidget):
                     val_item.setForeground(QColor("#d32f2f"))
                 self.tbl_caisse_summary.setItem(r, c + 1, val_item)
                 
-        # 2. Load Résumé Coffre
-        summary_selected = data_manager.caisse.get_coffre_summary(month, year)
-        self.lbl_coffre_total_tous_mois.setText(f"{summary_selected['coffre_net']:,.2f} DZD")
+        # 2. Load Résumé Coffre & 5. Profitabilité via comprehensive statistics backend
+        stats = data_manager.statistics.get_monthly_statistics(month, year)
+        s = stats["summary"]
+        
+        self.lbl_coffre_total_tous_mois.setText(f"{s['coffre_strategique']:,.2f} DZD")
 
-        summary = data_manager.caisse.get_coffre_summary(month, year)
-        self.lbl_coffre_net.setText(f"{summary['coffre_net']:,.2f} DZD")
-        self.lbl_ca_lam.setText(f"{summary['ca_lam']:,.2f}")
-        self.lbl_ca_conv.setText(f"{summary['ca_convention']:,.2f}")
-        self.lbl_ca_st.setText(f"{summary['ca_st']:,.2f}")
-        self.lbl_ca_supp.setText(f"{summary['ca_supp']:,.2f}")
-        self.lbl_ca_globale.setText(f"{summary['global']:,.2f}")
+        coffre_net_val = s['coffre_net_reel']
+        net_color = "#007572" if coffre_net_val >= 0 else "#dc2626"
+        net_bg = "#f0fdfa" if coffre_net_val >= 0 else "#fef2f2"
+        self.lbl_coffre_net.setText(f"{coffre_net_val:,.2f} DZD")
+        self.lbl_coffre_net.setStyleSheet(f"color: {net_color}; background-color: {net_bg}; padding: 4px 8px; border-radius: 4px;")
+
+        self.lbl_ca_lam.setText(f"{s['ca_lam']:,.2f}")
+        self.lbl_ca_conv.setText(f"{s['ca_convention']:,.2f}")
+        self.lbl_ca_st.setText(f"{s['ca_st']:,.2f}")
+        self.lbl_ca_supp.setText(f"{s['ca_supp']:,.2f}")
+        self.lbl_ca_globale.setText(f"{s['ca_global']:,.2f}")
 
         # 3. Load Entrées & Sorties (Mouvement Coffre)
         data_coffre = data_manager.caisse.get_coffre_movements(month, year)
@@ -646,47 +652,28 @@ class CaisseCoffreTab(QWidget):
         # 4. Load Achats
         self.tab_achats.load_data(month, year)
         
-        # 5. Load Profitabilite in Resume tab
-        prof_summary = data_manager.fournisseurs.get_profitability_summary(month, year)
-        base_profit = float(prof_summary.get('profitability', 0.0))
-        ca_total = float(prof_summary.get('chiffre_affaire', 0.0))
+        # 5. Populate Profitability metrics
+        base_profit = s['profitabilite_base']
+        ca_total = s['ca_global']
 
-        self.lbl_prof_paie.setText(f"{prof_summary['total_paie']:,.2f} DA")
-        self.lbl_prof_dep.setText(f"{prof_summary['total_dep_int']:,.2f} DA")
-        self.lbl_prof_costs.setText(f"{prof_summary['total_costs']:,.2f} DA")
+        self.lbl_prof_paie.setText(f"{s['total_paie']:,.2f} DA")
+        self.lbl_prof_dep.setText(f"{s['depenses_internes']:,.2f} DA")
+        self.lbl_prof_costs.setText(f"{s['total_charges']:,.2f} DA")
         
-        if base_profit >= 0:
-            prof_color = "#16a34a"
-            prof_bg = "#f0fdf4"
-        else:
-            prof_color = "#dc2626"
-            prof_bg = "#fef2f2"
-            
+        prof_color = "#16a34a" if base_profit >= 0 else "#dc2626"
+        prof_bg = "#f0fdf4" if base_profit >= 0 else "#fef2f2"
         self.lbl_prof_val.setText(f"{base_profit:,.2f} DA")
         self.lbl_prof_val.setStyleSheet(f"color: {prof_color}; background-color: {prof_bg}; padding: 4px 8px; border-radius: 4px;")
         
-        self.lbl_prof_pct.setText(f"{prof_summary['profitability_pct']:.2f} %")
+        self.lbl_prof_pct.setText(f"{s['marge_pct']:.2f} %")
         self.lbl_prof_pct.setStyleSheet(f"color: {prof_color}; background-color: {prof_bg}; padding: 4px 8px; border-radius: 4px;")
 
-        # Update Coffre Net Réel color semantics: green/teal if >= 0, red only if negative!
-        coffre_net_val = float(summary.get('coffre_net', 0.0))
-        if coffre_net_val >= 0:
-            net_color = "#007572"
-            net_bg = "#f0fdfa"
-        else:
-            net_color = "#dc2626"
-            net_bg = "#fef2f2"
-        self.lbl_coffre_net.setText(f"{coffre_net_val:,.2f} DZD")
-        self.lbl_coffre_net.setStyleSheet(f"color: {net_color}; background-color: {net_bg}; padding: 4px 8px; border-radius: 4px;")
-
         # 6. Load Profitability Movements (Inflows & Outflows)
-        inflows = data_manager.profitability.get_inflow_movements(month, year)
-        outflows = data_manager.profitability.get_outflow_movements(month, year)
+        inflows = stats["entrees"]["items"]
+        outflows = stats["sorties"]["items"]
         
-        total_inflows = sum(float(m['amount']) for m in inflows)
-        profitabilite_reel = base_profit + total_inflows
-        total_outflows = sum(float(m['amount']) for m in outflows)
-        reste_profit = profitabilite_reel - total_outflows
+        profitabilite_reel = s["profitabilite_reelle"]
+        reste_profit = s["reste_profitabilite"]
 
         f_hdr = QFont("Arial", 11, QFont.Bold)
         f_bold = QFont("Arial", 10, QFont.Bold)

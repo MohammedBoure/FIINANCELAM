@@ -287,6 +287,38 @@ GOVERNANCE_DDL = (
         uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_document_entity (entity_type, entity_id)
     ) ENGINE=InnoDB""",
+    """CREATE TABLE IF NOT EXISTS Monthly_Financial_Snapshots (
+        id_snapshot BIGINT AUTO_INCREMENT PRIMARY KEY,
+        period_id INT NOT NULL,
+        annee YEAR NOT NULL,
+        mois TINYINT NOT NULL,
+        coffre_strategique DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        coffre_net_reel DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        ca_lam DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        ca_convention DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        ca_st DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        ca_entrees_supp DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        ca_global DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        total_paie DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        depenses_internes DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        achats_fournisseurs DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        total_charges DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        profitabilite_base DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        profitabilite_entrees DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        profitabilite_reelle DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        profitabilite_sorties DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        reste_profitabilite DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        marge_pct DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+        reste_pct DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+        is_locked TINYINT(1) NOT NULL DEFAULT 0,
+        created_by VARCHAR(100) NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_snapshot_period (period_id),
+        INDEX idx_snapshot_annee_mois (annee, mois),
+        CONSTRAINT fk_snapshot_period FOREIGN KEY (period_id)
+            REFERENCES Accounting_Periods(id_period) ON DELETE RESTRICT
+    ) ENGINE=InnoDB""",
 )
 
 
@@ -394,6 +426,12 @@ def _apply_activity_tracking_schema(cursor):
     _ensure_index(cursor, "Audit_Events", "idx_audit_section_tab", "`section_code`, `tab_code`")
     _ensure_index(cursor, "Audit_Events", "idx_audit_outcome", "`outcome`")
 
+def _apply_financial_statistics_schema(cursor):
+    """Ensure financial statistics indexes and snapshot objects are in place."""
+    _ensure_index(cursor, "Profitability_Movements", "idx_prof_mvt_src", "`source_period_id`")
+    _ensure_index(cursor, "Profitability_Movements", "idx_prof_mvt_dst", "`destination_period_id`")
+    _ensure_index(cursor, "Monthly_Financial_Snapshots", "idx_snapshot_annee_mois", "`annee`, `mois`")
+
 def _upgrade_direction_permissions(cursor):
     """Give the partial administrator every operational permission except Users/Activity."""
     cursor.executemany(
@@ -413,6 +451,7 @@ def ensure_schema_objects(cursor):
     _seed_role_permissions(cursor)
     _apply_activity_tracking_schema(cursor)
     _upgrade_direction_permissions(cursor)
+    _apply_financial_statistics_schema(cursor)
 
 def apply_migrations(connection):
     """Apply each migration once; any error aborts the caller transaction."""
@@ -433,6 +472,7 @@ def apply_migrations(connection):
             (4, "seed_role_permissions", (), _seed_role_permissions),
             (5, "activity_tracking", (), _apply_activity_tracking_schema),
             (6, "direction_full_operational_permissions", (), _upgrade_direction_permissions),
+            (7, "financial_statistics_and_snapshots", (), _apply_financial_statistics_schema),
         )
         for version, name, statements, upgrade in migrations:
             if version in applied:
@@ -452,3 +492,4 @@ def apply_migrations(connection):
         raise
     finally:
         cursor.close()
+

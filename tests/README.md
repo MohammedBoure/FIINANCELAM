@@ -8,6 +8,7 @@ This directory contains automated unit and integration test suites for verifying
 - `test_activity_migration.py`: Tests for audit trail schema migrations and historical log compatibility.
 - `test_excel_import_service.py`: Tests for Excel batch parsing, staged imports, and duplicate detection.
 - `test_export_service.py`: Tests for official report export tracking and period linking.
+- `test_financial_statistics.py`: Tests for comprehensive 4-quadrant financial statistics, decimal calculations, strategic safe balance, and snapshots.
 - `test_governance_manager.py`: Tests for period lock checks, reopening requests, and role permissions.
 - `test_hr_policies.py`: Tests for HR attendance, night/Friday shift rates, and payroll formulas.
 - `test_profitability_movements.py`: Tests for inter-month profitability transfers (inflows, outflows, reste profitabilité, and carryovers).

@@ -8,6 +8,7 @@ from .dashboard_manager import DashboardManager
 from .rapport_manager import RapportManager
 from .governance_manager import GovernanceManager
 from .profitability_manager import ProfitabilityManager
+from .financial_statistics_manager import FinancialStatisticsManager
 from .user_manager import UserManager
 from services import ActivityLogService, ExcelImportService, ExportService
 
@@ -23,6 +24,7 @@ class ComptabiliteDataManager:
         self.rapports = RapportManager(db_instance)
         self.governance = GovernanceManager(db_instance)
         self.profitability = ProfitabilityManager(db_instance)
+        self.statistics = FinancialStatisticsManager(db_instance)
         self.imports = ExcelImportService(db_instance)
         self.exports = ExportService(db_instance)
         self.activity = ActivityLogService(db_instance)
@@ -33,4 +35,5 @@ db = Database()
 
 # Global data manager instance exposed to UI classes
 data_manager = ComptabiliteDataManager(db)
+
 

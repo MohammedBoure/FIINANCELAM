@@ -323,7 +323,87 @@ SCHEMA_QUERIES = [
         MIN(poids_kg) AS min_poids_kg,
         AVG(poids_kg) AS moyenne_poids_kg
     FROM Station_Incineration
-    GROUP BY YEAR(date_suivi), MONTH(date_suivi);"""
+    GROUP BY YEAR(date_suivi), MONTH(date_suivi);""",
+
+    """CREATE OR REPLACE VIEW Vue_Resume_Coffre_Mensuel AS
+    SELECT 
+        p.id_period,
+        p.annee,
+        p.mois,
+        IFNULL((SELECT SUM(caisse_cv) FROM Mouvement_Caisse mc WHERE YEAR(mc.date_mouvement) = p.annee AND MONTH(mc.date_mouvement) = p.mois), 0) AS total_caisse_cv,
+        IFNULL((SELECT SUM(caisse_c) FROM Mouvement_Caisse mc WHERE YEAR(mc.date_mouvement) = p.annee AND MONTH(mc.date_mouvement) = p.mois), 0) AS total_caisse_c,
+        IFNULL((SELECT SUM(tpe) FROM Mouvement_Caisse mc WHERE YEAR(mc.date_mouvement) = p.annee AND MONTH(mc.date_mouvement) = p.mois), 0) AS total_tpe,
+        (
+            IFNULL((SELECT SUM(caisse_cv) FROM Mouvement_Caisse mc WHERE YEAR(mc.date_mouvement) = p.annee AND MONTH(mc.date_mouvement) = p.mois), 0) +
+            IFNULL((SELECT SUM(caisse_c) FROM Mouvement_Caisse mc WHERE YEAR(mc.date_mouvement) = p.annee AND MONTH(mc.date_mouvement) = p.mois), 0) +
+            IFNULL((SELECT SUM(tpe) FROM Mouvement_Caisse mc WHERE YEAR(mc.date_mouvement) = p.annee AND MONTH(mc.date_mouvement) = p.mois), 0)
+        ) AS ca_lam,
+        IFNULL((SELECT SUM(pp.montant_verse) FROM Paiements_Partenaires pp 
+                JOIN Operations_Partenaires op ON pp.id_operation = op.id_operation 
+                JOIN Partenaires prt ON op.id_partenaire = prt.id_partenaire
+                WHERE YEAR(pp.date_paiement) = p.annee AND MONTH(pp.date_paiement) = p.mois AND prt.type_partenaire = 'CONVENTION'), 0) AS ca_convention,
+        IFNULL((SELECT SUM(pp.montant_verse) FROM Paiements_Partenaires pp 
+                JOIN Operations_Partenaires op ON pp.id_operation = op.id_operation 
+                JOIN Partenaires prt ON op.id_partenaire = prt.id_partenaire
+                WHERE YEAR(pp.date_paiement) = p.annee AND MONTH(pp.date_paiement) = p.mois AND prt.type_partenaire = 'SOUS_TRAITANT'), 0) AS ca_st,
+        IFNULL((SELECT SUM(montant) FROM Mouvement_Coffre mcf 
+                WHERE YEAR(mcf.date_transaction) = p.annee AND MONTH(mcf.date_transaction) = p.mois 
+                AND mcf.type_operation = 'ENTREE' AND mcf.categorie_operation = 'ENTREES_SUPP' AND mcf.est_paye = 1), 0) AS ca_entrees_supp,
+        IFNULL((SELECT SUM(montant) FROM Mouvement_Coffre mcf 
+                WHERE YEAR(mcf.date_transaction) = p.annee AND MONTH(mcf.date_transaction) = p.mois 
+                AND mcf.type_operation = 'SORTIE'), 0) AS total_sorties_coffre,
+        IFNULL((SELECT SUM(amount) FROM Profitability_Movements pm 
+                WHERE pm.destination_period_id = p.id_period AND pm.status = 'APPROVED'), 0) AS profitability_inflows,
+        IFNULL((SELECT SUM(amount) FROM Profitability_Movements pm 
+                WHERE pm.source_period_id = p.id_period AND pm.status != 'VOID'), 0) AS profitability_outflows
+    FROM Accounting_Periods p;""",
+
+    """CREATE OR REPLACE VIEW Vue_Calcul_Profitabilite_Mensuelle AS
+    SELECT 
+        vrc.id_period,
+        vrc.annee,
+        vrc.mois,
+        vrc.ca_lam,
+        vrc.ca_convention,
+        vrc.ca_st,
+        vrc.ca_entrees_supp,
+        (vrc.ca_lam + vrc.ca_convention + vrc.ca_st + vrc.ca_entrees_supp) AS ca_global,
+        (vrc.total_caisse_cv + vrc.total_caisse_c + vrc.ca_entrees_supp + vrc.profitability_inflows + vrc.ca_st + vrc.ca_convention - vrc.total_sorties_coffre) AS coffre_net_reel,
+        IFNULL((SELECT SUM(net_a_payer) FROM Fiches_Paie fp WHERE fp.annee = vrc.annee AND fp.mois = vrc.mois), 0) AS total_paie,
+        IFNULL((SELECT SUM(montant) FROM Details_Depenses_Caisse ddc WHERE YEAR(ddc.date_mouvement) = vrc.annee AND MONTH(ddc.date_mouvement) = vrc.mois), 0) AS depenses_internes,
+        IFNULL((SELECT SUM(montant_total) FROM Depenses_Achats da WHERE YEAR(da.date_facture) = vrc.annee AND MONTH(da.date_facture) = vrc.mois), 0) AS achats_fournisseurs,
+        (
+            IFNULL((SELECT SUM(net_a_payer) FROM Fiches_Paie fp WHERE fp.annee = vrc.annee AND fp.mois = vrc.mois), 0) +
+            IFNULL((SELECT SUM(montant) FROM Details_Depenses_Caisse ddc WHERE YEAR(ddc.date_mouvement) = vrc.annee AND MONTH(ddc.date_mouvement) = vrc.mois), 0) +
+            IFNULL((SELECT SUM(montant_total) FROM Depenses_Achats da WHERE YEAR(da.date_facture) = vrc.annee AND MONTH(da.date_facture) = vrc.mois), 0)
+        ) AS total_charges,
+        (
+            (vrc.ca_lam + vrc.ca_convention + vrc.ca_st + vrc.ca_entrees_supp) - 
+            (
+                IFNULL((SELECT SUM(net_a_payer) FROM Fiches_Paie fp WHERE fp.annee = vrc.annee AND fp.mois = vrc.mois), 0) +
+                IFNULL((SELECT SUM(montant) FROM Details_Depenses_Caisse ddc WHERE YEAR(ddc.date_mouvement) = vrc.annee AND MONTH(ddc.date_mouvement) = vrc.mois), 0) +
+                IFNULL((SELECT SUM(montant_total) FROM Depenses_Achats da WHERE YEAR(da.date_facture) = vrc.annee AND MONTH(da.date_facture) = vrc.mois), 0)
+            )
+        ) AS profitabilite_base,
+        vrc.profitability_inflows,
+        (
+            (vrc.ca_lam + vrc.ca_convention + vrc.ca_st + vrc.ca_entrees_supp) - 
+            (
+                IFNULL((SELECT SUM(net_a_payer) FROM Fiches_Paie fp WHERE fp.annee = vrc.annee AND fp.mois = vrc.mois), 0) +
+                IFNULL((SELECT SUM(montant) FROM Details_Depenses_Caisse ddc WHERE YEAR(ddc.date_mouvement) = vrc.annee AND MONTH(ddc.date_mouvement) = vrc.mois), 0) +
+                IFNULL((SELECT SUM(montant_total) FROM Depenses_Achats da WHERE YEAR(da.date_facture) = vrc.annee AND MONTH(da.date_facture) = vrc.mois), 0)
+            ) + vrc.profitability_inflows
+        ) AS profitabilite_reelle,
+        vrc.profitability_outflows,
+        (
+            (vrc.ca_lam + vrc.ca_convention + vrc.ca_st + vrc.ca_entrees_supp) - 
+            (
+                IFNULL((SELECT SUM(net_a_payer) FROM Fiches_Paie fp WHERE fp.annee = vrc.annee AND fp.mois = vrc.mois), 0) +
+                IFNULL((SELECT SUM(montant) FROM Details_Depenses_Caisse ddc WHERE YEAR(ddc.date_mouvement) = vrc.annee AND MONTH(ddc.date_mouvement) = vrc.mois), 0) +
+                IFNULL((SELECT SUM(montant_total) FROM Depenses_Achats da WHERE YEAR(da.date_facture) = vrc.annee AND MONTH(da.date_facture) = vrc.mois), 0)
+            ) + vrc.profitability_inflows - vrc.profitability_outflows
+        ) AS reste_profitabilite
+    FROM Vue_Resume_Coffre_Mensuel vrc;"""
 ]
 
 INDEX_QUERIES = [
@@ -331,7 +411,9 @@ INDEX_QUERIES = [
     "CREATE INDEX idx_caisse_date ON Mouvement_Caisse(date_mouvement);",
     "CREATE INDEX idx_coffre_date ON Mouvement_Coffre(date_transaction);",
     "CREATE INDEX idx_op_partenaire_date ON Operations_Partenaires(date_operation);",
-    "CREATE INDEX idx_depense_date ON Depenses_Achats(date_facture);"
+    "CREATE INDEX idx_depense_date ON Depenses_Achats(date_facture);",
+    "CREATE INDEX idx_prof_mvt_src ON Profitability_Movements(source_period_id);",
+    "CREATE INDEX idx_prof_mvt_dst ON Profitability_Movements(destination_period_id);"
 ]
 
 
