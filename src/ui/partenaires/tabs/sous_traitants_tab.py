@@ -12,6 +12,8 @@ from ui.table_helper import (
     PATH_EDIT, PATH_DELETE, PATH_PARTNER, PATH_LIST, PATH_SEARCH, PATH_DOCUMENT
 )
 from ui.partenaires.dialogs import PartenaireDialog, OperationPartenaireDialog, PaiementPartenaireDialog
+from ui.partenaires.tabs.factures_tab import FacturesPartenairesTab
+from ui.partenaires.facture_dialog import FactureDialog
 
 
 _sentinel = object()
@@ -50,6 +52,8 @@ class PartnerDetailWidget(QWidget):
         
         self.btn_add_op = QPushButton(" + Nouvelle Opération")
         self.btn_add_op.setStyleSheet("background-color: #007572; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
+        self.btn_create_facture = QPushButton(" 📄 Facturer")
+        self.btn_create_facture.setStyleSheet("background-color: #0288d1; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
         self.btn_pay = QPushButton(" + Nouveau Paiement")
         self.btn_pay.setStyleSheet("background-color: #37474f; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;")
         self.btn_edit = QPushButton(" Modifier")
@@ -61,6 +65,7 @@ class PartnerDetailWidget(QWidget):
         
         header_lay.addWidget(self.lbl_title)
         header_lay.addStretch()
+        header_lay.addWidget(self.btn_create_facture)
         header_lay.addWidget(self.btn_add_op)
         header_lay.addWidget(self.btn_pay)
         header_lay.addWidget(self.btn_edit)
@@ -88,12 +93,22 @@ class PartnerDetailWidget(QWidget):
         self.tbl_total.setStyleSheet("QTableWidget { border-top: none; }")
         layout.addWidget(self.tbl_total)
         
+        self.btn_create_facture.clicked.connect(self.create_facture)
         self.btn_add_op.clicked.connect(self.add_operation)
         self.btn_pay.clicked.connect(self.add_payment)
         self.btn_edit.clicked.connect(self.edit_row)
         self.btn_delete.clicked.connect(self.delete_row)
         
         self.tbl_ledger.doubleClicked.connect(self.edit_row)
+
+    def create_facture(self):
+        if not self.id_partenaire:
+            QMessageBox.warning(self, "Attention", "Veuillez d'abord sélectionner un partenaire.")
+            return
+        dlg = FactureDialog(self, id_partenaire=self.id_partenaire)
+        if dlg.exec():
+            self.load_data(self.parent_tab.month, self.parent_tab.year)
+            self.parent_tab.load_data()
 
     def load_data(self, month=None, year=None):
         if not self.id_partenaire:
@@ -327,14 +342,18 @@ class SousTraitantsTab(QWidget):
         lay_details.addWidget(sidebar)
         lay_details.addWidget(self.stack_ledgers, stretch=1)
         
-        # 3. Create central Stacked Widget
+        # 3. Facturation Tab
+        self.tab_factures = FacturesPartenairesTab(self)
+
+        # 4. Create central Stacked Widget
         self.stack_pages = QStackedWidget()
         self.stack_pages.addWidget(self.tab_tous)
         self.stack_pages.addWidget(self.tab_st)
         self.stack_pages.addWidget(self.tab_conv)
         self.stack_pages.addWidget(self.tab_details)
+        self.stack_pages.addWidget(self.tab_factures)
         
-        # 4. Top Navigation Bar (Pill buttons + Search)
+        # 5. Top Navigation Bar (Pill buttons + Search)
         nav_widget = QWidget()
         nav_widget.setObjectName("sub_nav_widget")
         nav_widget.setStyleSheet("QWidget#sub_nav_widget { background-color: #ffffff; border-bottom: 1px solid #e2e8f0; }")
@@ -368,6 +387,9 @@ class SousTraitantsTab(QWidget):
         
         self.btn_page_details = QPushButton(" Fiches Individuelles")
         self.btn_page_details.setIcon(get_dynamic_pill_icon(PATH_PARTNER, 14))
+
+        self.btn_page_factures = QPushButton(" 📄 Facturation")
+        self.btn_page_factures.setIcon(get_dynamic_pill_icon(PATH_DOCUMENT, 14))
         
         btn_style = """
             QPushButton {
@@ -392,7 +414,7 @@ class SousTraitantsTab(QWidget):
             }
         """
         
-        for i, btn in enumerate([self.btn_page_tous, self.btn_page_st, self.btn_page_conv, self.btn_page_details]):
+        for i, btn in enumerate([self.btn_page_tous, self.btn_page_st, self.btn_page_conv, self.btn_page_details, self.btn_page_factures]):
             btn.setCheckable(True)
             btn.setStyleSheet(btn_style)
             btn.setCursor(Qt.PointingHandCursor)
@@ -513,6 +535,9 @@ class SousTraitantsTab(QWidget):
             current = self.list_partners.currentItem()
             if current and current.isHidden() and first_visible_item:
                 self.list_partners.setCurrentItem(first_visible_item)
+        elif current_page == 4:
+            if hasattr(self, 'tab_factures'):
+                self.tab_factures.txt_search.setText(text)
 
     def filter_table(self, table, total_table, text):
         tot_montant = 0.0
@@ -719,7 +744,11 @@ class SousTraitantsTab(QWidget):
         data_conv = data_manager.partenaires.get_partenaires_state("CONVENTION", m, y)
         self.populate_overview_table(self.tbl_conv, self.tbl_total_conv, data_conv)
         
-        # 4. Update the single detail widget
+        # 4. Populate FACTURES
+        if hasattr(self, 'tab_factures'):
+            self.tab_factures.load_data(m, y)
+
+        # 5. Update the single detail widget
         if selected_item_to_set:
             self.list_partners.setCurrentItem(selected_item_to_set)
         elif self.list_partners.count() > 0:

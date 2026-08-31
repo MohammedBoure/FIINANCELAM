@@ -45,7 +45,7 @@ FINANCELAM/
 
 ## 📊 Database Architecture & Data Structure (Schema)
 
-The underlying MySQL database consists of **37 tables** and **6 analytical views** grouped into logical domain modules.
+The underlying MySQL database consists of **40 tables** and **6 analytical views** grouped into logical domain modules.
 
 ### 1. HR & Payroll Module
 
@@ -72,13 +72,16 @@ The underlying MySQL database consists of **37 tables** and **6 analytical views
 
 ---
 
-### 3. Partner Management Module (Subcontractors & Conventions)
+### 3. Partner Management & Invoicing Module (Subcontractors & Conventions)
 
 | Table Name | Description | Key Fields & Types |
 | :--- | :--- | :--- |
 | `Partenaires` | Subcontractors & Convention Profiles | `id_partenaire` (PK, INT), `nom_partenaire` (VARCHAR 255), `type_partenaire` (ENUM: SOUS_TRAITANT, CONVENTION), `solde_initial` (DECIMAL 15,2), `agrement_number`, `contact_person`, `phone`, `email`, `address_line1`, `tax_id_number`, `commercial_reg_no`, `bank_name`, `bank_account_iban`, `stock_partner_id` |
 | `Operations_Partenaires` | Partner Invoices & Delivery Slips | `id_operation` (PK, INT), `id_partenaire` (FK), `type_document` (FACTURE, BL), `date_operation` (DATE), `date_reception`, `montant_total` (DECIMAL 15,2), `etat_paiement`, `observation`, `period_id` (FK), `stock_transfer_id` |
 | `Paiements_Partenaires` | Payments Made to / Received from Partners | `id_paiement` (PK, INT), `id_operation` (FK), `date_paiement` (DATE), `montant_verse` (DECIMAL 15,2), `mode_paiement`, `reference_paiement`, `observations`, `period_id` (FK) |
+| `Factures_Partenaires` | Official Partner & Convention Invoices | `id_facture` (PK, INT), `id_partenaire` (FK), `id_operation` (FK), `numero_facture` (VARCHAR 50), `type_facture` (ENUM: PATIENT_STANDARD, RECAP_ANALYSES, MUTUELLE_CONVENTION), `date_facture` (DATE), `date_debut` (DATE), `date_fin` (DATE), `taux_tva`, `montant_ht`, `montant_tva`, `montant_ttc`, `montant_en_lettres` (TEXT), `statut_paiement` |
+| `Facture_Lignes` | Itemized Invoice Line Items | `id_ligne` (PK, INT), `id_facture` (FK), `numero_ordre`, `date_saisie`, `numero_carte`, `beneficiaire`, `patient`, `code_analyse`, `designation_analyse`, `quantite`, `prix_unitaire`, `taux_couverture`, `montant_ht` |
+| `Nomenclature_Analyses` | Test Nomenclature & Standard Tariffs Catalog | `id_analyse` (PK, INT), `code_analyse` (VARCHAR 100, UNIQUE), `designation` (VARCHAR 255), `prix_unitaire` (DECIMAL 15,2) |
 
 ---
 

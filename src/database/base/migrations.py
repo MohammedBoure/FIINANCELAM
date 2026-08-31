@@ -461,6 +461,112 @@ SNAPSHOT_DDL = (
     ) ENGINE=InnoDB""",
 )
 
+INVOICING_DDL = (
+    """CREATE TABLE IF NOT EXISTS Factures_Partenaires (
+        id_facture INT AUTO_INCREMENT PRIMARY KEY,
+        id_partenaire INT NOT NULL,
+        id_operation INT NULL,
+        numero_facture VARCHAR(50) NOT NULL,
+        type_facture ENUM('PATIENT_STANDARD', 'RECAP_ANALYSES', 'MUTUELLE_CONVENTION') NOT NULL DEFAULT 'PATIENT_STANDARD',
+        date_facture DATE NOT NULL,
+        date_debut DATE NULL,
+        date_fin DATE NULL,
+        taux_tva DECIMAL(5,2) NOT NULL DEFAULT 9.00,
+        montant_ht DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        montant_tva DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        montant_ttc DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        montant_en_lettres TEXT NULL,
+        statut_paiement ENUM('NON_PAYE', 'PARTIEL', 'PAYE') NOT NULL DEFAULT 'NON_PAYE',
+        notes TEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_facture_partenaire (id_partenaire),
+        INDEX idx_facture_date (date_facture),
+        INDEX idx_facture_numero (numero_facture),
+        CONSTRAINT fk_facture_partenaire FOREIGN KEY (id_partenaire)
+            REFERENCES Partenaires(id_partenaire) ON DELETE CASCADE,
+        CONSTRAINT fk_facture_operation FOREIGN KEY (id_operation)
+            REFERENCES Operations_Partenaires(id_operation) ON DELETE SET NULL
+    ) ENGINE=InnoDB""",
+    """CREATE TABLE IF NOT EXISTS Facture_Lignes (
+        id_ligne INT AUTO_INCREMENT PRIMARY KEY,
+        id_facture INT NOT NULL,
+        numero_ordre INT NOT NULL DEFAULT 1,
+        date_saisie VARCHAR(50) NULL,
+        numero_carte VARCHAR(100) NULL,
+        beneficiaire VARCHAR(255) NULL,
+        patient VARCHAR(255) NULL,
+        code_analyse VARCHAR(100) NULL,
+        designation_analyse TEXT NULL,
+        quantite DECIMAL(10,2) NOT NULL DEFAULT 1.00,
+        prix_unitaire DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        taux_couverture DECIMAL(5,2) NOT NULL DEFAULT 100.00,
+        montant_ht DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        INDEX idx_ligne_facture (id_facture),
+        CONSTRAINT fk_ligne_facture FOREIGN KEY (id_facture)
+            REFERENCES Factures_Partenaires(id_facture) ON DELETE CASCADE
+    ) ENGINE=InnoDB""",
+    """CREATE TABLE IF NOT EXISTS Nomenclature_Analyses (
+        id_analyse INT AUTO_INCREMENT PRIMARY KEY,
+        code_analyse VARCHAR(100) NOT NULL UNIQUE,
+        designation VARCHAR(255) NOT NULL,
+        prix_unitaire DECIMAL(15,2) NOT NULL DEFAULT 0.00
+    ) ENGINE=InnoDB"""
+)
+
+DEFAULT_ANALYSES = (
+    ("FNS", "Formule Numération Sanguine Complète", 250.00),
+    ("CREAT ARC", "Créatinine Plasmatique", 120.00),
+    ("CAL ARC", "Calcémie", 180.00),
+    ("TSHUS ARC", "TSH3 Ultra-Sensible", 450.00),
+    ("TGO ARC", "Transaminase SGOT (ASAT)", 120.00),
+    ("TGP ARC", "Transaminase SGPT (ALAT)", 120.00),
+    ("FT4 ARC", "FT4", 450.00),
+    ("CRP ARC", "Protéine C Réactive", 180.00),
+    ("UREE ARC", "Urée sanguine", 120.00),
+    ("FERRIT ARC", "Ferritine", 500.00),
+    ("GRP", "Groupage Sanguin", 200.00),
+    ("HBS", "Antigène Hbs", 250.00),
+    ("HIV", "HIV", 250.00),
+    ("UREE ELIT", "Urée sanguine", 120.00),
+    ("TPHA", "TPHA", 250.00),
+    ("HCV", "AC HCV", 250.00),
+    ("VS1", "Vitesse de Sédimentation", 100.00),
+    ("PAL", "Phosphatases Alcalines", 120.00),
+    ("VITD ARC", "25 OH Vitamine D", 1500.00),
+    ("ATPO ARC", "Anticorps Anti-TPO", 750.00),
+    ("CPS", "Copro-Parasitologie des Selles", 500.00),
+    ("GGT ELIT", "Gamma GT", 250.00),
+    ("ECBU", "ECBU", 500.00),
+    ("ATBENT", "ATB Entérobactéries", 0.00),
+    ("ECBP", "ECB Prélèvement", 1300.00),
+    ("GLY ARC", "Glycémie", 120.00),
+    ("LIP ARC", "Lipidogramme / Bilan Lipidique", 450.00),
+    ("FIB", "Fibrinogène", 250.00),
+    ("TP", "Taux de Prothrombine", 180.00),
+    ("TCK", "Temps de Céphaline Kaolin", 180.00),
+    ("BILIPC ARC", "Bilirubine Totale et Directe", 200.00),
+    ("CHU", "Chimie des Urines", 150.00),
+    ("RUBG ARC", "Rubéole IgG", 600.00),
+    ("RUBM ARC", "Rubéole IgM", 600.00),
+    ("TOXG ARC", "Toxoplasmose IgG", 500.00),
+    ("TOXM ARC", "Toxoplasmose IgM", 500.00),
+)
+
+def _apply_invoicing_schema(cursor):
+    """Ensure partner invoices and line item tables exist, with seeded test nomenclature."""
+    for stmt in INVOICING_DDL:
+        cursor.execute(stmt)
+    _ensure_index(cursor, "Factures_Partenaires", "idx_facture_partenaire", "`id_partenaire`")
+    _ensure_index(cursor, "Factures_Partenaires", "idx_facture_date", "`date_facture`")
+    _ensure_index(cursor, "Factures_Partenaires", "idx_facture_numero", "`numero_facture`")
+    _ensure_index(cursor, "Facture_Lignes", "idx_ligne_facture", "`id_facture`")
+    
+    cursor.executemany(
+        "INSERT IGNORE INTO Nomenclature_Analyses (code_analyse, designation, prix_unitaire) VALUES (%s, %s, %s)",
+        DEFAULT_ANALYSES
+    )
+
 def _apply_financial_statistics_schema(cursor):
     """Ensure financial statistics indexes and snapshot objects are in place."""
     for stmt in SNAPSHOT_DDL:
@@ -489,6 +595,7 @@ def ensure_schema_objects(cursor):
     _apply_activity_tracking_schema(cursor)
     _upgrade_direction_permissions(cursor)
     _apply_financial_statistics_schema(cursor)
+    _apply_invoicing_schema(cursor)
 
 def apply_migrations(connection):
     """Apply each migration once; any error aborts the caller transaction."""
@@ -510,6 +617,7 @@ def apply_migrations(connection):
             (5, "activity_tracking", (), _apply_activity_tracking_schema),
             (6, "direction_full_operational_permissions", (), _upgrade_direction_permissions),
             (7, "financial_statistics_and_snapshots", SNAPSHOT_DDL, _apply_financial_statistics_schema),
+            (8, "partner_invoicing_system", INVOICING_DDL, _apply_invoicing_schema),
         )
         for version, name, statements, upgrade in migrations:
             if version in applied:
@@ -529,4 +637,5 @@ def apply_migrations(connection):
         raise
     finally:
         cursor.close()
+
 

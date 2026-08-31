@@ -226,3 +226,264 @@ class PartenaireManager:
             ORDER BY o.date_operation DESC
         """
         return self.db.fetch_all(query, (id_partenaire,))
+
+    # -------------------------------------------------------------------------
+    # Invoicing System (Factures Partenaires & Lignes)
+    # -------------------------------------------------------------------------
+    def get_factures(self, id_partenaire=None, month=None, year=None, type_facture=None, search=None):
+        query = """
+            SELECT 
+                f.id_facture,
+                f.id_partenaire,
+                p.nom_partenaire,
+                p.type_partenaire,
+                f.numero_facture,
+                f.type_facture,
+                f.date_facture,
+                f.date_debut,
+                f.date_fin,
+                f.taux_tva,
+                f.montant_ht,
+                f.montant_tva,
+                f.montant_ttc,
+                f.montant_en_lettres,
+                f.statut_paiement,
+                f.notes,
+                f.id_operation,
+                (SELECT COUNT(*) FROM Facture_Lignes fl WHERE fl.id_facture = f.id_facture) AS nb_lignes
+            FROM Factures_Partenaires f
+            JOIN Partenaires p ON f.id_partenaire = p.id_partenaire
+            WHERE 1=1
+        """
+        params = []
+        if id_partenaire:
+            query += " AND f.id_partenaire = %s"
+            params.append(id_partenaire)
+        if month and month > 0:
+            query += " AND MONTH(f.date_facture) = %s"
+            params.append(month)
+        if year and year > 0:
+            query += " AND YEAR(f.date_facture) = %s"
+            params.append(year)
+        if type_facture and type_facture != "TOUS":
+            query += " AND f.type_facture = %s"
+            params.append(type_facture)
+        if search:
+            s = f"%{search}%"
+            query += " AND (f.numero_facture LIKE %s OR p.nom_partenaire LIKE %s OR f.notes LIKE %s)"
+            params.extend([s, s, s])
+
+        query += " ORDER BY f.date_facture DESC, f.id_facture DESC"
+        data = self.db.fetch_all(query, tuple(params) if params else None)
+        for row in data:
+            row['montant_ht'] = float(row.get('montant_ht') or 0.0)
+            row['montant_tva'] = float(row.get('montant_tva') or 0.0)
+            row['montant_ttc'] = float(row.get('montant_ttc') or 0.0)
+            row['taux_tva'] = float(row.get('taux_tva') or 0.0)
+        return data
+
+    def get_facture(self, id_facture):
+        query = """
+            SELECT 
+                f.*,
+                p.nom_partenaire,
+                p.type_partenaire,
+                p.address_line1,
+                p.address_line2,
+                p.city,
+                p.tax_id_number AS nif_partenaire,
+                p.commercial_reg_no,
+                p.phone AS phone_partenaire,
+                p.email AS email_partenaire
+            FROM Factures_Partenaires f
+            JOIN Partenaires p ON f.id_partenaire = p.id_partenaire
+            WHERE f.id_facture = %s
+        """
+        row = self.db.fetch_one(query, (id_facture,))
+        if row:
+            row['montant_ht'] = float(row.get('montant_ht') or 0.0)
+            row['montant_tva'] = float(row.get('montant_tva') or 0.0)
+            row['montant_ttc'] = float(row.get('montant_ttc') or 0.0)
+            row['taux_tva'] = float(row.get('taux_tva') or 0.0)
+        return row
+
+    def get_facture_lignes(self, id_facture):
+        query = """
+            SELECT * FROM Facture_Lignes
+            WHERE id_facture = %s
+            ORDER BY numero_ordre ASC, id_ligne ASC
+        """
+        data = self.db.fetch_all(query, (id_facture,))
+        for row in data:
+            row['quantite'] = float(row.get('quantite') or 1.0)
+            row['prix_unitaire'] = float(row.get('prix_unitaire') or 0.0)
+            row['taux_couverture'] = float(row.get('taux_couverture') or 100.0)
+            row['montant_ht'] = float(row.get('montant_ht') or 0.0)
+        return data
+
+    def get_next_invoice_number(self, year=None):
+        import datetime
+        y = int(year) if year else datetime.date.today().year
+        prefix = f"{y}/"
+        query = """
+            SELECT numero_facture FROM Factures_Partenaires
+            WHERE numero_facture LIKE %s
+            ORDER BY id_facture DESC
+        """
+        rows = self.db.fetch_all(query, (f"{prefix}%",))
+        max_num = 0
+        for r in rows:
+            num_str = str(r['numero_facture'])
+            if num_str.startswith(prefix):
+                suffix = num_str[len(prefix):]
+                try:
+                    val = int(suffix)
+                    if val > max_num:
+                        max_num = val
+                except ValueError:
+                    pass
+        return f"{y}/{max_num + 1:03d}"
+
+    def add_facture(self, id_partenaire, numero_facture, type_facture, date_facture,
+                    date_debut, date_fin, taux_tva, montant_ht, montant_tva, montant_ttc,
+                    montant_en_lettres, statut_paiement, notes, lignes, sync_operation=True):
+        id_op = None
+        if sync_operation:
+            # Create matching financial operation
+            obs = f"Facture N° {numero_facture}"
+            if notes:
+                obs += f" - {notes}"
+            q_op = """
+                INSERT INTO Operations_Partenaires (id_partenaire, type_document, date_operation, date_reception, montant_total, etat_paiement, observation)
+                VALUES (%s, 'FACTURE', %s, %s, %s, %s, %s)
+            """
+            success_op, last_id = self.db.execute(
+                q_op, (id_partenaire, date_facture, date_facture, montant_ttc, statut_paiement, obs)
+            )
+            if success_op:
+                id_op = last_id
+
+        q_fac = """
+            INSERT INTO Factures_Partenaires (
+                id_partenaire, id_operation, numero_facture, type_facture,
+                date_facture, date_debut, date_fin, taux_tva,
+                montant_ht, montant_tva, montant_ttc, montant_en_lettres,
+                statut_paiement, notes
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        params_fac = (
+            id_partenaire, id_op, numero_facture, type_facture,
+            date_facture, date_debut, date_fin, taux_tva,
+            montant_ht, montant_tva, montant_ttc, montant_en_lettres,
+            statut_paiement, notes
+        )
+        success_fac, id_facture = self.db.execute(q_fac, params_fac)
+        if not success_fac or not id_facture:
+            return None
+
+        # Insert lines
+        self._insert_facture_lignes(id_facture, lignes)
+        return id_facture
+
+    def update_facture(self, id_facture, id_partenaire, numero_facture, type_facture, date_facture,
+                       date_debut, date_fin, taux_tva, montant_ht, montant_tva, montant_ttc,
+                       montant_en_lettres, statut_paiement, notes, lignes, sync_operation=True):
+        current = self.get_facture(id_facture)
+        if not current:
+            return False
+
+        id_op = current.get('id_operation')
+        obs = f"Facture N° {numero_facture}"
+        if notes:
+            obs += f" - {notes}"
+
+        if sync_operation:
+            if id_op:
+                q_op = """
+                    UPDATE Operations_Partenaires
+                    SET id_partenaire = %s, date_operation = %s, montant_total = %s, etat_paiement = %s, observation = %s
+                    WHERE id_operation = %s
+                """
+                self.db.execute(q_op, (id_partenaire, date_facture, montant_ttc, statut_paiement, obs, id_op))
+            else:
+                q_op = """
+                    INSERT INTO Operations_Partenaires (id_partenaire, type_document, date_operation, date_reception, montant_total, etat_paiement, observation)
+                    VALUES (%s, 'FACTURE', %s, %s, %s, %s, %s)
+                """
+                s_op, new_id_op = self.db.execute(q_op, (id_partenaire, date_facture, date_facture, montant_ttc, statut_paiement, obs))
+                if s_op:
+                    id_op = new_id_op
+
+        q_fac = """
+            UPDATE Factures_Partenaires
+            SET id_partenaire = %s, id_operation = %s, numero_facture = %s, type_facture = %s,
+                date_facture = %s, date_debut = %s, date_fin = %s, taux_tva = %s,
+                montant_ht = %s, montant_tva = %s, montant_ttc = %s, montant_en_lettres = %s,
+                statut_paiement = %s, notes = %s
+            WHERE id_facture = %s
+        """
+        params_fac = (
+            id_partenaire, id_op, numero_facture, type_facture,
+            date_facture, date_debut, date_fin, taux_tva,
+            montant_ht, montant_tva, montant_ttc, montant_en_lettres,
+            statut_paiement, notes, id_facture
+        )
+        success_fac, _ = self.db.execute(q_fac, params_fac)
+        if not success_fac:
+            return False
+
+        # Replace lines
+        self.db.execute("DELETE FROM Facture_Lignes WHERE id_facture = %s", (id_facture,))
+        self._insert_facture_lignes(id_facture, lignes)
+        return True
+
+    def delete_facture(self, id_facture):
+        current = self.get_facture(id_facture)
+        if not current:
+            return False
+        id_op = current.get('id_operation')
+        if id_op:
+            self.db.execute("DELETE FROM Operations_Partenaires WHERE id_operation = %s", (id_op,))
+        success, _ = self.db.execute("DELETE FROM Factures_Partenaires WHERE id_facture = %s", (id_facture,))
+        return success
+
+    def _insert_facture_lignes(self, id_facture, lignes):
+        if not lignes:
+            return
+        q_ligne = """
+            INSERT INTO Facture_Lignes (
+                id_facture, numero_ordre, date_saisie, numero_carte,
+                beneficiaire, patient, code_analyse, designation_analyse,
+                quantite, prix_unitaire, taux_couverture, montant_ht
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        for idx, line in enumerate(lignes):
+            order = line.get('numero_ordre', idx + 1)
+            date_s = line.get('date_saisie')
+            carte = line.get('numero_carte')
+            benef = line.get('beneficiaire')
+            patient = line.get('patient')
+            code = line.get('code_analyse')
+            desig = line.get('designation_analyse')
+            qty = float(line.get('quantite') or 1.0)
+            pu = float(line.get('prix_unitaire') or 0.0)
+            couv = float(line.get('taux_couverture') or 100.0)
+            m_ht = float(line.get('montant_ht') or (qty * pu * (couv / 100.0)))
+            self.db.execute(
+                q_ligne,
+                (id_facture, order, date_s, carte, benef, patient, code, desig, qty, pu, couv, m_ht)
+            )
+
+    def get_analyses_catalog(self):
+        query = "SELECT * FROM Nomenclature_Analyses ORDER BY code_analyse ASC"
+        return self.db.fetch_all(query)
+
+    def add_or_update_analyse(self, code_analyse, designation, prix_unitaire):
+        query = """
+            INSERT INTO Nomenclature_Analyses (code_analyse, designation, prix_unitaire)
+            VALUES (%s, %s, %s)
+            ON DUPLICATE KEY UPDATE designation = VALUES(designation), prix_unitaire = VALUES(prix_unitaire)
+        """
+        success, _ = self.db.execute(query, (code_analyse, designation, prix_unitaire))
+        return success
+

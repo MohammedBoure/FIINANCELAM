@@ -142,6 +142,52 @@ SCHEMA_QUERIES = [
         FOREIGN KEY (id_operation) REFERENCES Operations_Partenaires(id_operation) ON DELETE CASCADE
     ) ENGINE=InnoDB;""",
 
+    """CREATE TABLE IF NOT EXISTS Factures_Partenaires (
+        id_facture INT AUTO_INCREMENT PRIMARY KEY,
+        id_partenaire INT NOT NULL,
+        id_operation INT NULL,
+        numero_facture VARCHAR(50) NOT NULL,
+        type_facture ENUM('PATIENT_STANDARD', 'RECAP_ANALYSES', 'MUTUELLE_CONVENTION') NOT NULL DEFAULT 'PATIENT_STANDARD',
+        date_facture DATE NOT NULL,
+        date_debut DATE NULL,
+        date_fin DATE NULL,
+        taux_tva DECIMAL(5,2) NOT NULL DEFAULT 9.00,
+        montant_ht DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        montant_tva DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        montant_ttc DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        montant_en_lettres TEXT NULL,
+        statut_paiement ENUM('NON_PAYE', 'PARTIEL', 'PAYE') NOT NULL DEFAULT 'NON_PAYE',
+        notes TEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (id_partenaire) REFERENCES Partenaires(id_partenaire) ON DELETE CASCADE,
+        FOREIGN KEY (id_operation) REFERENCES Operations_Partenaires(id_operation) ON DELETE SET NULL
+    ) ENGINE=InnoDB;""",
+
+    """CREATE TABLE IF NOT EXISTS Facture_Lignes (
+        id_ligne INT AUTO_INCREMENT PRIMARY KEY,
+        id_facture INT NOT NULL,
+        numero_ordre INT NOT NULL DEFAULT 1,
+        date_saisie VARCHAR(50) NULL,
+        numero_carte VARCHAR(100) NULL,
+        beneficiaire VARCHAR(255) NULL,
+        patient VARCHAR(255) NULL,
+        code_analyse VARCHAR(100) NULL,
+        designation_analyse TEXT NULL,
+        quantite DECIMAL(10,2) NOT NULL DEFAULT 1.00,
+        prix_unitaire DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        taux_couverture DECIMAL(5,2) NOT NULL DEFAULT 100.00,
+        montant_ht DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        FOREIGN KEY (id_facture) REFERENCES Factures_Partenaires(id_facture) ON DELETE CASCADE
+    ) ENGINE=InnoDB;""",
+
+    """CREATE TABLE IF NOT EXISTS Nomenclature_Analyses (
+        id_analyse INT AUTO_INCREMENT PRIMARY KEY,
+        code_analyse VARCHAR(100) NOT NULL UNIQUE,
+        designation VARCHAR(255) NOT NULL,
+        prix_unitaire DECIMAL(15,2) NOT NULL DEFAULT 0.00
+    ) ENGINE=InnoDB;""",
+
     # --- 4. Fournisseurs & Dépenses ---
     """CREATE TABLE IF NOT EXISTS Categories_Depenses (
         id_categorie INT AUTO_INCREMENT PRIMARY KEY,
