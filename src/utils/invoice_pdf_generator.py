@@ -16,7 +16,10 @@ from PySide6.QtGui import (
 from PySide6.QtCore import Qt, QRectF, QMarginsF, QSizeF
 from PySide6.QtPrintSupport import QPrinter
 
-from src.utils.number_to_words import amount_to_french_words
+try:
+    from utils.number_to_words import amount_to_french_words
+except ImportError:
+    from src.utils.number_to_words import amount_to_french_words
 
 
 class InvoicePdfGenerator:

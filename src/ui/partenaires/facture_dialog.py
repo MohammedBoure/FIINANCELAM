@@ -9,8 +9,12 @@ from PySide6.QtCore import Qt, QDate, QStringListModel
 from PySide6.QtGui import QFont, QColor
 
 from database import data_manager
-from src.utils.number_to_words import amount_to_french_words
-from src.utils.invoice_pdf_generator import InvoicePdfGenerator
+try:
+    from utils.number_to_words import amount_to_french_words
+    from utils.invoice_pdf_generator import InvoicePdfGenerator
+except ImportError:
+    from src.utils.number_to_words import amount_to_french_words
+    from src.utils.invoice_pdf_generator import InvoicePdfGenerator
 
 
 class FactureDialog(QDialog):

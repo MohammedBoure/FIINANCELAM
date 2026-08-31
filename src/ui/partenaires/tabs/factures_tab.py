@@ -10,7 +10,10 @@ from PySide6.QtGui import QFont, QColor
 
 from database import data_manager
 from ui.partenaires.facture_dialog import FactureDialog
-from src.utils.invoice_pdf_generator import InvoicePdfGenerator
+try:
+    from utils.invoice_pdf_generator import InvoicePdfGenerator
+except ImportError:
+    from src.utils.invoice_pdf_generator import InvoicePdfGenerator
 
 
 _sentinel = object()
